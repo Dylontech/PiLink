@@ -1,0 +1,6 @@
+/build*/
+/.deps/
+CMakeUserPresets.json
+*.user
+.cache/
+compile_commands.json

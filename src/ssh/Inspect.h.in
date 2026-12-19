@@ -1,0 +1,5 @@
+#pragma once
+inline constexpr char inspection[] = R"PiLink(bash --noprofile --norc <<'PILINK_END'
+@INSPECT_SCRIPT@
+PILINK_END
+)PiLink";

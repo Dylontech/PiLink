@@ -1,0 +1,634 @@
+# Proyecto PiLink — Aplicación de administración remota de Raspberry Pi mediante USB
+
+## 1. Rol del agente
+
+Actúa como un ingeniero de software senior especializado en:
+- C++ moderno.
+- Qt 6 y QML.
+- Arquitectura de software modular.
+- Linux, Wayland y systemd.
+- Redes TCP/IP y USB Gadget.
+- SSH, SFTP y VNC.
+- Desarrollo de aplicaciones de escritorio.
+- Seguridad informática.
+- Sistemas embebidos ARM.
+
+Tu objetivo es diseñar, desarrollar, documentar y probar una aplicación funcional llamada PiLink.
+No desarrolles únicamente una demostración visual. Los componentes implementados deben funcionar realmente y comunicarse con una Raspberry Pi física.
+
+## 2. Descripción del proyecto
+
+PiLink será una aplicación de escritorio nativa para Linux, inspirada en la experiencia de Scrcpy para Android, pero diseñada específicamente para Raspberry Pi.
+Permitirá conectar una Raspberry Pi a una computadora mediante USB y utilizarla sin necesidad de disponer de:
+- Monitor externo.
+- Teclado adicional.
+- Ratón adicional.
+- Router.
+- Conexión Wi-Fi.
+- Conexión a internet durante el uso habitual.
+
+La aplicación deberá detectar la Raspberry Pi, establecer una conexión de red mediante USB Gadget, autenticar al usuario, preparar los servicios remotos necesarios y mostrar el escritorio gráfico dentro de su propia ventana.
+El usuario deberá poder controlar la Raspberry Pi utilizando el teclado y ratón de la computadora anfitriona.
+
+## 3. Entorno de desarrollo y pruebas
+
+Computadora anfitriona:
+- Arch Linux x86_64.
+- Hyprland.
+- Wayland.
+- Procesador AMD Ryzen 5 7535HS.
+- GPU NVIDIA RTX 3050 de 4 GB.
+- 24 GB de memoria RAM.
+- Visual Studio Code.
+
+Dispositivo remoto:
+- Raspberry Pi 4 Model B.
+- 4 GB de memoria RAM.
+- Arquitectura ARM64.
+- Raspberry Pi OS Trixie de 64 bits.
+- Escritorio gráfico basado en Wayland y labwc.
+- Conexión mediante el puerto USB-C.
+- Sin monitor físico conectado.
+
+La aplicación deberá diseñarse pensando en la futura compatibilidad con Raspberry Pi 5, Raspberry Pi Zero 2 W y otras distribuciones de Linux.
+No asumas que todos los modelos de Raspberry Pi tienen las mismas capacidades USB ni los mismos requisitos de alimentación.
+
+## 4. Tecnologías obligatorias
+
+Utilizar:
+- C++20 para el backend.
+- Qt 6 para el framework principal.
+- Qt Quick y QML para la interfaz gráfica.
+- JavaScript de QML únicamente para lógica de presentación.
+- CMake y Ninja para compilación.
+- Git para control de versiones.
+- Bash para scripts de instalación remota.
+- LibSSH para SSH y SFTP.
+- LibVNCClient para el cliente VNC integrado.
+- Libudev para detectar dispositivos USB e interfaces relacionadas.
+- Qt D-Bus para interactuar con servicios del sistema.
+- NetworkManager cuando esté disponible.
+- OpenSSH como herramienta de diagnóstico y respaldo.
+- WayVNC como servidor remoto preferido.
+- Systemd para servicios que realmente requieran persistencia.
+- Qt Test para pruebas automatizadas.
+
+No utilizar Electron.
+No crear un protocolo USB, SSH o VNC propio cuando existan implementaciones maduras.
+No introducir dependencias innecesarias.
+GStreamer y H.264 deberán considerarse únicamente para versiones posteriores.
+
+## 5. Arquitectura general
+
+Dividir el sistema en tres partes:
+
+### A. PiLink Desktop
+
+Aplicación instalada en la computadora anfitriona.
+Responsabilidades:
+- Interfaz gráfica.
+- Detección de dispositivos.
+- Administración de conexiones.
+- Autenticación.
+- Visualización remota.
+- Control de teclado y ratón.
+- Transferencia de archivos.
+- Administración del estado de la conexión.
+- Instalación y actualización de componentes remotos.
+- Diagnósticos y registro de errores.
+
+### B. PiLink Bootstrap
+
+Conjunto de scripts encargados de preparar la Raspberry Pi mediante una conexión SSH previamente autorizada.
+Responsabilidades:
+- Detectar la distribución y versión del sistema.
+- Comprobar arquitectura.
+- Identificar los paquetes disponibles.
+- Comprobar si existe una sesión gráfica.
+- Detectar el compositor y sus salidas gráficas.
+- Verificar la disponibilidad de WayVNC.
+- Instalar los componentes faltantes cuando el usuario lo autorice.
+- Configurar una sesión gráfica sin monitor.
+- Configurar el servidor remoto de forma segura.
+- Verificar que la instalación haya finalizado correctamente.
+- Permitir desinstalación y restauración de configuraciones.
+
+Los scripts deben ser idempotentes y no generar modificaciones duplicadas.
+No sobrescribir configuraciones existentes sin realizar una copia de seguridad.
+
+### C. PiLink Agent
+
+Componente remoto opcional para versiones posteriores.
+Responsabilidades futuras:
+- Métricas del sistema.
+- Administración de servicios.
+- Configuración avanzada de pantalla.
+- Administración de GPIO.
+- Administración de Docker.
+- Actualizaciones.
+- Comunicación de eventos.
+- Diagnósticos avanzados.
+
+No desarrollar un agente residente personalizado durante la primera fase si SSH y las herramientas existentes son suficientes.
+Cuando se implemente, preferir C++ con dependencias mínimas y comunicación autenticada a través de SSH.
+
+## 6. Estructura del proyecto
+
+Organizar el repositorio de la siguiente manera:
+
+PiLink/
+├── CMakeLists.txt
+├── CMakePresets.json
+├── README.md
+├── LICENSE
+├── CHANGELOG.md
+├── AGENTS.md
+├── .gitignore
+├── .github/
+│   ├── copilot-instructions.md
+│   └── workflows/
+├── src/
+│   ├── main.cpp
+│   ├── core/
+│   ├── devices/
+│   ├── network/
+│   ├── connection/
+│   ├── ssh/
+│   ├── vnc/
+│   ├── sftp/
+│   ├── installer/
+│   ├── monitoring/
+│   ├── input/
+│   ├── settings/
+│   ├── security/
+│   └── models/
+├── qml/
+│   ├── Main.qml
+│   ├── components/
+│   ├── pages/
+│   ├── dialogs/
+│   ├── layouts/
+│   └── themes/
+├── resources/
+│   ├── icons/
+│   └── translations/
+├── remote/
+│   ├── bootstrap/
+│   ├── agent/
+│   ├── scripts/
+│   └── systemd/
+├── tests/
+│   ├── unit/
+│   ├── integration/
+│   └── mocks/
+├── packaging/
+│   ├── arch/
+│   ├── debian/
+│   └── appimage/
+└── docs/
+    ├── ARCHITECTURE.md
+    ├── ROADMAP.md
+    ├── PROGRESS.md
+    ├── SECURITY.md
+    ├── PROTOCOL.md
+    ├── HARDWARE_SETUP.md
+    ├── TESTING.md
+    └── TROUBLESHOOTING.md
+
+La estructura podrá evolucionar si existe una justificación técnica documentada.
+Mantener las instrucciones persistentes del agente en un solo archivo principal para evitar duplicaciones o contradicciones.
+
+## 7. Módulos del backend
+
+Implementar progresivamente los siguientes componentes:
+- ApplicationController: coordinación general.
+- DeviceManager: administración de dispositivos detectados.
+- UsbDetector: detección mediante libudev.
+- NetworkManagerAdapter: comunicación con NetworkManager.
+- ConnectionManager: estados y ciclo de vida de conexiones.
+- SSHManager: autenticación y ejecución remota.
+- SSHTunnelManager: túneles seguros para VNC.
+- VNCClient: cliente de escritorio remoto.
+- FramebufferRenderer: renderizado del escritorio dentro de QML.
+- InputManager: envío de teclado y ratón.
+- RemoteInstaller: instalación y configuración de servicios.
+- SFTPManager: transferencia de archivos.
+- DeviceMonitor: métricas del dispositivo.
+- SettingsManager: configuración persistente.
+- CredentialManager: gestión segura de credenciales.
+- LogManager: registro de eventos y errores.
+
+Utilizar interfaces claras y desacoplar la lógica de negocio de la interfaz gráfica.
+Evitar clases monolíticas.
+Utilizar RAII, smart pointers cuando corresponda, señales y slots de Qt, modelos de datos apropiados y gestión explícita de errores.
+Las operaciones de red, instalación y procesamiento intensivo no deben bloquear el hilo principal de la interfaz.
+
+## 8. Detección y conexión USB
+
+Utilizar USB Gadget Ethernet mediante CDC-ECM u otro mecanismo oficialmente soportado por el dispositivo.
+Aprovechar el paquete oficial rpi-usb-gadget de Raspberry Pi OS.
+La aplicación deberá:
+1. Detectar la aparición de una nueva interfaz de red USB.
+2. Identificar posibles dispositivos Raspberry Pi.
+3. Comprobar el estado de la interfaz.
+4. Detectar las direcciones IP asignadas.
+5. Comprobar la conectividad mediante SSH.
+6. Solicitar autenticación al usuario.
+7. Verificar la identidad del dispositivo.
+8. Comprobar los servicios remotos disponibles.
+9. Iniciar el proceso de conexión gráfica.
+10. Detectar desconexiones físicas.
+11. Intentar reconexión automática cuando corresponda.
+
+No asumir que todas las Raspberry Pi utilizan una dirección IP fija.
+Considerar 10.12.194.1 como dirección candidata del modo de reserva oficial, pero no como única opción.
+Utilizar descubrimiento de red limitado a la interfaz correspondiente, nombres de host, información DHCP y otros mecanismos apropiados.
+No escanear redes externas de forma indiscriminada.
+No modificar la conexión principal de internet del usuario.
+
+## 9. Primera conexión y autoinstalación
+
+Distinguir tres escenarios:
+
+### Escenario A: Raspberry Pi preparada
+USB Gadget y SSH ya están habilitados.
+PiLink debe conectarse, solicitar autorización y configurar los componentes faltantes.
+
+### Escenario B: Raspberry Pi con instalación incompleta
+El dispositivo es accesible por SSH, pero carece de los servicios gráficos necesarios.
+PiLink deberá mostrar los paquetes requeridos, solicitar autorización e iniciar el instalador remoto.
+
+### Escenario C: Raspberry Pi sin preparación
+USB Gadget o SSH no están habilitados.
+No intentar vulnerar, evitar ni omitir las medidas de seguridad del sistema operativo.
+Mostrar un asistente que explique cómo preparar la tarjeta microSD mediante Raspberry Pi Imager o cómo habilitar los servicios manualmente.
+En versiones futuras, implementar un asistente propio para preparar imágenes y tarjetas microSD, siempre con confirmación explícita antes de modificar o borrar cualquier unidad.
+La aplicación debe ser plug and play después de la preparación inicial, pero no prometer instalación automática sobre un sistema completamente inaccesible.
+
+## 10. Escritorio remoto
+
+El objetivo principal será visualizar y controlar el escritorio real de Raspberry Pi OS dentro de la aplicación.
+Implementar:
+- Visualización sin monitor físico.
+- Renderizado integrado en Qt Quick.
+- Cambio de tamaño de ventana.
+- Conservación de relación de aspecto.
+- Escalado adaptable.
+- Pantalla completa.
+- Control de ratón.
+- Control de teclado.
+- Rueda de desplazamiento.
+- Compatibilidad con teclados en español.
+- Caracteres especiales.
+- Combinaciones de teclas.
+- Reconexión automática.
+- Portapapeles compartido cuando el servidor lo permita.
+
+Utilizar WayVNC sobre una sesión gráfica compatible.
+Comprobar que existe una sesión Wayland activa y que dispone de una salida gráfica válida, incluso cuando no exista monitor físico.
+No asumir que ejecutar WayVNC crea automáticamente un escritorio.
+No ejecutar el compositor ni el servidor gráfico como root.
+No fijar nombres de sockets Wayland ni de salidas virtuales sin comprobarlos previamente.
+En caso de que la Raspberry Pi tenga Raspberry Pi OS Lite, detectar que no existe un entorno gráfico y ofrecer instrucciones o instalación opcional con autorización.
+Durante la prueba inicial se permite utilizar TigerVNC como cliente externo para comprobar el funcionamiento del protocolo.
+La versión MVP final deberá incluir el escritorio dentro de la propia ventana de PiLink mediante LibVNCClient, sin depender de incrustar ventanas externas mediante X11, ya que el entorno anfitrión utiliza Wayland.
+Procesar correctamente los formatos de píxeles, cambios de resolución, sincronización entre hilos y ciclo de vida del framebuffer.
+Liberar las teclas y botones remotos cuando la ventana pierda el foco o la conexión se interrumpa.
+
+## 11. Rendimiento
+
+Objetivos iniciales, sujetos a mediciones reales:
+- Resolución mínima de prueba: 1280 × 720.
+- Resolución objetivo: 1920 × 1080.
+- Objetivo de fluidez: hasta 30 FPS cuando sea posible.
+- Latencia suficientemente baja para programación y administración.
+- Consumo moderado de memoria.
+- Uso reducido de CPU cuando la pantalla permanezca estática.
+- Reconexión sin reiniciar la aplicación.
+
+Evitar copiar el framebuffer innecesariamente.
+Evitar actualizar toda la superficie gráfica cuando solamente cambie una región.
+No implementar todavía transmisión H.264, audio ni 60 FPS.
+No inventar métricas de rendimiento. Mostrar solamente datos medidos.
+
+## 12. Interfaz gráfica
+
+Diseñar una interfaz moderna y nativa utilizando Qt Quick y QML.
+Inspiración visual:
+- KDE Plasma.
+- Material Design 3.
+- Aplicaciones modernas de macOS.
+- Herramientas de escritorio remoto.
+- Interfaces minimalistas de administración de sistemas.
+
+Características:
+- Tema oscuro predeterminado.
+- Tema claro opcional.
+- Colores de acento configurables.
+- Esquinas redondeadas.
+- Animaciones suaves.
+- Diseño adaptable.
+- Compatibilidad HiDPI.
+- Iconografía consistente.
+- Navegación mediante teclado.
+- Accesibilidad.
+- Traducciones mediante Qt Linguist.
+- Español como idioma inicial.
+- Inglés como segundo idioma.
+
+Crear componentes QML reutilizables.
+Separar colores, espaciados, tipografía y estilos en un sistema centralizado de temas.
+
+### Páginas principales
+
+Dashboard:
+- Dispositivos detectados.
+- Estado de conexiones.
+- Información del dispositivo.
+- Acciones rápidas.
+- Historial de dispositivos autorizados.
+
+Escritorio remoto:
+- Superficie de visualización integrada.
+- Barra de herramientas.
+- Pantalla completa.
+- Escalado.
+- Control del teclado y ratón.
+- Información de resolución y conexión.
+
+Terminal:
+- Sesiones SSH interactivas.
+- Soporte PTY.
+- Redimensionamiento de terminal.
+- Colores ANSI.
+- Copiar y pegar.
+- Historial de sesión.
+- Utilizar una biblioteca de emulación compatible en lugar de simular una terminal con un simple campo de texto.
+
+Explorador de archivos:
+- Archivos locales.
+- Archivos remotos.
+- Transferencia mediante SFTP.
+- Subir y descargar archivos.
+- Arrastrar y soltar.
+- Indicadores de progreso.
+- Cancelación de transferencias.
+- Confirmación antes de sobrescribir o eliminar archivos.
+
+Monitoreo:
+- CPU.
+- RAM.
+- Temperatura.
+- Almacenamiento.
+- Tiempo de actividad.
+- Información de red.
+- Estado de alimentación cuando sea posible obtenerlo.
+
+Configuración:
+- Apariencia.
+- Idioma.
+- Conexiones.
+- Seguridad.
+- Preferencias de pantalla.
+- Rendimiento.
+- Directorio de descargas.
+- Diagnósticos.
+
+Las funciones todavía no implementadas deberán permanecer claramente identificadas como no disponibles.
+No utilizar valores simulados como si fueran información real.
+
+## 13. Seguridad
+
+La seguridad es un requisito obligatorio.
+Implementar:
+- Autenticación SSH mediante contraseña o llave pública.
+- Verificación de claves del servidor SSH.
+- Confirmación de huella digital durante la primera conexión.
+- Advertencia ante cambios inesperados de identidad.
+- Almacenamiento seguro de credenciales cuando exista un servicio compatible.
+- Túnel SSH para las conexiones VNC.
+- Servidor VNC limitado a loopback para las sesiones administradas por PiLink.
+- Autenticación VNC según las capacidades del servidor y cliente.
+- Validación de entradas.
+- Protección contra inyección de comandos.
+- Manejo seguro de rutas.
+- Confirmación para operaciones privilegiadas.
+- Confirmación para apagado y reinicio.
+- Registro de eventos sin contraseñas ni secretos.
+
+No almacenar contraseñas en texto plano.
+No ejecutar toda la aplicación como root.
+No deshabilitar la verificación de claves SSH.
+No abrir puertos VNC sin protección a la red local o a internet.
+No modificar sudoers para conceder permisos generales sin contraseña.
+No instalar componentes remotos sin autorización.
+No enviar telemetría a servidores externos.
+
+## 14. Estados de conexión
+
+Implementar una máquina de estados explícita:
+- Disconnected.
+- DeviceDetected.
+- NetworkInitializing.
+- Authenticating.
+- HostVerificationRequired.
+- InspectingRemoteSystem.
+- SetupRequired.
+- Installing.
+- StartingSession.
+- ConnectingDisplay.
+- Connected.
+- Reconnecting.
+- Error.
+- Disconnecting.
+
+Cada estado debe tener una representación clara en la interfaz.
+Incluir tiempos de espera, cancelación y recuperación ante errores.
+
+## 15. Funcionamiento sin internet
+
+Una vez configurado el dispositivo, las funciones principales deben funcionar sin acceso a internet.
+No depender de servidores externos, APIs comerciales ni servicios en la nube.
+Si faltan paquetes y no existe conexión a repositorios, informar al usuario.
+En una fase posterior, implementar paquetes de instalación offline y transferencia de dependencias compatibles con la versión y arquitectura de Raspberry Pi OS.
+No descargar ejecutables arbitrarios ni ejecutar scripts remotos sin verificar su origen.
+
+## 16. Pruebas
+
+Crear pruebas unitarias, pruebas de integración y procedimientos de prueba física.
+Probar como mínimo:
+- Arranque de la aplicación sin Raspberry Pi conectada.
+- Detección del dispositivo.
+- Conexión SSH válida.
+- Contraseña incorrecta.
+- Clave SSH desconocida.
+- Cambio de huella SSH.
+- Raspberry Pi sin WayVNC.
+- Raspberry Pi sin escritorio gráfico.
+- Visualización sin monitor.
+- Control de teclado y ratón.
+- Cambio de resolución.
+- Desconexión durante una sesión.
+- Desconexión durante la instalación.
+- Reconexión.
+- Reinicio remoto.
+- Transferencia de archivos.
+- Funcionamiento sin internet.
+- Ejecución bajo Hyprland.
+- Manejo de errores de alimentación o conectividad cuando puedan detectarse.
+
+Las pruebas que requieran hardware físico deberán documentarse y marcarse como pendientes hasta su ejecución real.
+No afirmar que una prueba ha pasado si no fue ejecutada.
+
+## 17. Distribución
+
+Priorizar Arch Linux.
+Preparar posteriormente:
+- PKGBUILD para AUR.
+- AppImage.
+- Paquetes DEB.
+- Icono de aplicación.
+- Archivo .desktop.
+- Integración con lanzadores de Linux.
+- Documentación de instalación y desinstalación.
+- Compilaciones reproducibles.
+
+Comprobar las licencias de Qt, LibSSH, LibVNCClient y demás dependencias antes de seleccionar la licencia definitiva del proyecto.
+
+## 18. Fases de desarrollo
+
+### Fase 0: Validación técnica
+- Verificar las herramientas instaladas.
+- Verificar compatibilidad de dependencias.
+- Comprobar USB Gadget.
+- Establecer conexión SSH.
+- Verificar el escritorio sin monitor.
+- Comprobar WayVNC mediante TigerVNC y un túnel SSH.
+- Documentar los resultados reales.
+
+### Fase 1: MVP
+- Crear estructura del repositorio.
+- Configurar CMake.
+- Crear aplicación Qt Quick.
+- Crear sistema de temas.
+- Implementar detección USB.
+- Implementar conexión SSH.
+- Implementar túnel seguro.
+- Integrar LibVNCClient.
+- Mostrar el escritorio dentro de QML.
+- Implementar teclado y ratón.
+- Implementar desconexión segura.
+
+### Fase 2: Plug and Play
+- Instalador remoto.
+- Asistente de primera conexión.
+- Detección de servicios.
+- Configuración del escritorio headless.
+- Reconexión automática.
+- Perfiles de dispositivos.
+- Registro de errores.
+- Diagnósticos.
+
+### Fase 3: Centro de administración
+- Terminal SSH integrada.
+- Explorador SFTP.
+- Transferencia de archivos.
+- Monitoreo de recursos.
+- Portapapeles.
+- Reinicio y apagado.
+- Administración de varias sesiones.
+
+### Fase 4: Herramientas avanzadas
+- Compartir internet por USB.
+- Administración de servicios.
+- Administración de Docker.
+- GPIO.
+- Preparación de tarjetas microSD.
+- Instalación offline.
+- Agente remoto opcional.
+
+### Fase 5: Optimización
+- Mejorar renderizado.
+- Evaluar GStreamer.
+- Evaluar codificación H.264.
+- Reducir latencia.
+- Evaluar aceleración por hardware.
+- Evaluar transmisión de audio.
+- Añadir soporte para otros modelos y plataformas.
+
+## 19. Reglas de trabajo para el agente
+
+Antes de implementar:
+1. Inspecciona el repositorio y las herramientas disponibles.
+2. Consulta la documentación oficial de las dependencias.
+3. Identifica restricciones técnicas y posibles incompatibilidades.
+4. Genera un plan de implementación.
+5. Crea los documentos de arquitectura y roadmap.
+6. Divide el trabajo en tareas pequeñas y verificables.
+
+Durante la implementación:
+- Trabaja por fases.
+- No intentes implementar todas las funciones simultáneamente.
+- No generes dependencias o APIs inexistentes.
+- No reemplaces código funcional sin una justificación.
+- No cambies el stack tecnológico sin explicar el motivo.
+- Compila después de cada cambio importante.
+- Ejecuta las pruebas disponibles.
+- Corrige los errores antes de avanzar.
+- Mantén los módulos desacoplados.
+- Documenta las decisiones técnicas.
+- Solicita autorización antes de instalar paquetes del sistema, modificar configuraciones privilegiadas o realizar operaciones destructivas.
+- Conserva los cambios realizados por el usuario.
+- No elimines archivos existentes sin autorización.
+
+Después de cada fase, actualiza docs/PROGRESS.md con:
+- Funciones implementadas.
+- Funciones verificadas.
+- Archivos modificados.
+- Pruebas ejecutadas.
+- Errores conocidos.
+- Limitaciones.
+- Tareas pendientes.
+- Próximo objetivo.
+
+Si una función no puede comprobarse, documenta exactamente el motivo.
+
+## 20. Criterios de aceptación del MVP
+
+La primera versión funcional se considerará terminada cuando permita:
+1. Abrir PiLink en Arch Linux con Hyprland.
+2. Conectar una Raspberry Pi preparada mediante USB.
+3. Detectar automáticamente su interfaz de red.
+4. Autenticar una conexión SSH.
+5. Establecer un túnel SSH.
+6. Mostrar el escritorio gráfico dentro de PiLink.
+7. Controlarlo mediante teclado y ratón.
+8. Utilizarlo sin monitor físico.
+9. Utilizarlo sin internet.
+10. Desconectar sin provocar errores ni dejar procesos innecesarios.
+
+Las funciones futuras no deben retrasar estos objetivos.
+
+## 21. Documentación de referencia
+
+Consultar:
+- https://doc.qt.io/qt-6/
+- https://www.raspberrypi.com/documentation/computers/remote-access.html
+- https://github.com/raspberrypi/rpi-usb-gadget
+- https://github.com/any1/wayvnc
+- https://github.com/LibVNC/libvncserver
+- https://www.libssh.org/
+- https://networkmanager.dev/docs/api/latest/
+- https://wiki.archlinux.org/
+- https://cmake.org/documentation/
+
+## 22. Primera tarea
+
+Comienza ahora con las fases 0 y 1.
+Primero inspecciona el entorno de desarrollo, identifica las dependencias disponibles y crea un plan detallado.
+Genera la estructura inicial del repositorio, la configuración de CMake, las instrucciones persistentes para futuros agentes y los documentos de arquitectura.
+Implementa una primera aplicación Qt Quick compilable con una interfaz moderna, un Dashboard funcional y el estado real de detección de dispositivos.
+Posteriormente implementa la conexión SSH y las pruebas de conectividad.
+No simules una conexión exitosa. Si la Raspberry Pi no está conectada, muestra el estado correspondiente.
+No avances hacia las funciones secundarias hasta disponer de una conexión remota real o haber documentado claramente los requisitos que impiden comprobarla.
+El objetivo principal de este proyecto es obtener una aplicación funcional, mantenible, segura, ligera y extensible, no solamente una interfaz visual atractiva.
