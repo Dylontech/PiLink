@@ -12,10 +12,14 @@ ScrollView {
         Repeater {
             model: [
                 [qsTr("Prepara la microSD"), qsTr("En Raspberry Pi Imager elige Raspberry Pi OS de 64 bits con escritorio. Crea un usuario y habilita SSH con una clave pública o contraseña. En Lite no hay escritorio gráfico.")],
-                Devices.ethernet
+                Devices.choosing
+                    ? [qsTr("USB"), qsTr("Activa USB Gadget en la Raspberry Pi. En la Pi 4B conecta un cable de datos al puerto USB-C de la placa y comprueba que el PC suministre suficiente energía.")]
+                    : Devices.ethernet
                     ? [qsTr("Conecta por Ethernet"), qsTr("Alimenta la Pi por separado y conecta el cable de red directamente al puerto %1 del PC. No necesitas USB Gadget.").arg(Devices.ethernet)]
                     : [qsTr("Activa USB Gadget"), qsTr("En Trixie comprueba que rpi-usb-gadget esté instalado. Habilítalo con sudo rpi-usb-gadget on y reinicia la Pi. Si ya está activo, no necesitas cambiarlo.")],
-                Devices.ethernet
+                Devices.choosing
+                    ? [qsTr("Ethernet"), qsTr("Usa un cable RJ45 directo entre el PC y la Pi. Alimenta la placa por separado. Elige el puerto del PC en Dispositivos. Sin DHCP, configura un perfil de enlace local.")]
+                    : Devices.ethernet
                     ? [qsTr("Comprueba el enlace local"), qsTr("Sin router ni DHCP, ambos extremos necesitan una IP de enlace local. Si no hay sugerencia, escribe la IPv6 de la Pi que empieza por fe80::. PiLink añade el puerto seleccionado.")]
                     : [qsTr("Conecta el cable de datos"), qsTr("En la Pi 4B utiliza el puerto USB-C con alimentación suficiente. Espera a que Ethernet USB reciba una IPv4. PiLink no cambia las rutas ni comparte Internet.")],
                 [qsTr("Verifica la identidad"), qsTr("Elige la interfaz y la IP de la Pi. Compara la huella SSH con una obtenida por un medio de confianza antes de aceptarla. Puedes probar SSH sin abrir el escritorio.")],

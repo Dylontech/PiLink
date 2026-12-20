@@ -1,8 +1,23 @@
 # PiLink
 
-Cliente nativo de Linux para controlar una Raspberry Pi mediante Ethernet por USB, SSH y un escritorio Wayland ya preparado. C++20, Qt Quick 6, LibSSH, libudev y LibVNCClient. Sin nube, servidor local de red ni agente residente propio.
+Cliente nativo de Linux para controlar una Raspberry Pi por USB Gadget o Ethernet directo (RJ45), con SSH y un escritorio Wayland ya preparado. C++20, Qt Quick 6, LibSSH, libudev y LibVNCClient. Sin nube, servidor local de red ni agente residente propio.
 
-**0.1.0 · Validación parcial del MVP.** El panel, SSH y el visor están implementados. Se probó la ventana en Arch/Hyprland sin Pi y el transporte con OpenSSH y LibVNCServer locales. La sesión con una Pi 4B física sin monitor sigue pendiente. Consulta [progreso](docs/PROGRESS.md).
+**0.1.0 · Validación parcial del MVP.** Se comprobó la conexión a WayVNC por Ethernet directo en una Pi 4B sin HDMI. La aceptación por USB sigue pendiente. Consulta [progreso](docs/PROGRESS.md).
+
+## AppImage para el PC Linux x86_64
+
+El paquete de prueba se genera en `build/PiLink-0.1.0-x86_64.AppImage`. Es para el PC, no para instalar en la Raspberry Pi. Desde la raíz del proyecto:
+
+```bash
+cd build
+sha256sum -c PiLink-0.1.0-x86_64.AppImage.sha256
+chmod +x PiLink-0.1.0-x86_64.AppImage
+./PiLink-0.1.0-x86_64.AppImage
+```
+
+Al abrir PiLink elige **Usar USB** o **Usar Ethernet**. Para saltar el selector, añade `--usb` o `--ethernet eno1` (sustituye `eno1` por el puerto del PC). No combines ambas opciones.
+
+Sin FUSE, usa `--appimage-extract-and-run` como primer argumento. El paquete incluye Qt Quick, los plugins Wayland y XCB, LibSSH y LibVNCClient. Requiere glibc, libudev y controladores gráficos compatibles en el host. Probado en Arch Linux, no en distribuciones antiguas. [Cómo empaquetar](packaging/appimage/README.md).
 
 ## Compilar y abrir en Arch Linux
 
@@ -19,12 +34,20 @@ Si usas una copia local verificada del paquete de Arch extraída en `.deps/usr` 
 
 ## Primer uso
 
-1. Sigue la [preparación de hardware](docs/HARDWARE_SETUP.md). Necesitas USB Gadget y SSH. El visor requiere Wayland con salida activa y WayVNC **solo en loopback**. No basta con conectar una placa sin preparar.
-2. Conecta el cable de datos y abre **Dispositivos**. Elige interfaz, revisa la IP sugerida y escribe el usuario de la Pi. Usa contraseña o una clave cargada en ssh-agent.
+1. Sigue la [preparación de hardware](docs/HARDWARE_SETUP.md). Necesitas SSH y, solo para USB, USB Gadget. El visor requiere Wayland con salida activa y WayVNC **solo en loopback**. No basta con conectar una placa sin preparar.
+2. En **Dispositivos**, elige **Usar USB** para el cable de datos del USB-C de la Pi 4B o **Usar Ethernet** para el cable RJ45 directo. Si hay varios puertos Ethernet, selecciona el del cable antes de continuar. Revisa la IP sugerida y escribe el usuario de la Pi. Usa contraseña o una clave cargada en ssh-agent.
 3. **Probar SSH** verifica la identidad, autentica, ejecuta la [inspección de solo lectura](remote/bootstrap/inspect.sh) y cierra la conexión. Compara la huella de primera conexión por un medio independiente. Nunca aceptes una clave a ciegas.
-4. **Abrir escritorio** repite la verificación y abre el túnel para la sesión gráfica. Haz clic en el visor para darle foco. F11 alterna pantalla completa. **Desconectar** cierra la sesión y el túnel, no detiene el servidor que preparaste.
+4. En una Pi personal, si no hay servidor, marca **Iniciar WayVNC si está apagado (solo esta sesión)**. **Abrir escritorio** repite la verificación y abre el túnel para la sesión gráfica. Haz clic en el visor para darle foco. F11 alterna pantalla completa. **Desconectar** cierra la sesión y el túnel, y detiene solo el servidor iniciado por PiLink.
 
-Solo se admite una sesión IPv4 por vez. No incluye instalación automática, reconexión automática, terminal, SFTP, monitor, portapapeles ni operaciones de energía. La interfaz es en español con tema claro u oscuro. No se guardan contraseñas.
+En **Dispositivos → Cambiar conexión** puedes volver al selector sin reiniciar PiLink. Primero cancela o desconecta cualquier sesión activa. Al cambiar se borran la dirección y la contraseña y se desmarca el inicio de WayVNC.
+
+Solo se admite una sesión por vez. No incluye instalación automática, reconexión automática, terminal, SFTP, monitor, portapapeles ni operaciones de energía. La interfaz es en español con tema claro u oscuro. No se guardan contraseñas.
+
+### Prueba por Ethernet directo (RJ45)
+
+Alimenta la placa por separado y selecciona **Usar Ethernet**. No necesitas USB Gadget. El selector muestra los puertos Ethernet físicos no USB. El acceso directo `./build/debug/pilink --ethernet eno1` permite indicar explícitamente el puerto físico del PC.
+
+PiLink acepta IPv4 de esa subred o IPv6 de enlace local (`fe80::…`). Sugiere la dirección si hay un único candidato en la caché de vecinos de ese puerto (utilidad opcional `ip` de iproute2). Si está vacía, introduce la IP de la Pi manualmente. Para un cable sin DHCP consulta la [guía de enlace local](docs/HARDWARE_SETUP.md#ethernet-directo-sin-dhcp). SSH, la comprobación de huella y los requisitos del escritorio son los mismos que por USB.
 
 [Arquitectura](docs/ARCHITECTURE.md) · [Seguridad](docs/SECURITY.md) · [Protocolo](docs/PROTOCOL.md) · [Pruebas](docs/TESTING.md) · [Problemas](docs/TROUBLESHOOTING.md) · [Plan](docs/ROADMAP.md)
 

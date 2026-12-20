@@ -25,6 +25,26 @@ void ConnectionManager::set(State state, QString message)
     emit changed();
 }
 
+void ConnectionManager::chooseUsb()
+{
+    if (!m_busy && m_devices.choosing())
+        m_devices.select({LinkChoice::Usb, {}});
+}
+
+void ConnectionManager::chooseEthernet(const QString &port)
+{
+    if (!m_busy && m_devices.choosing() && !port.isEmpty())
+        m_devices.select({LinkChoice::Ethernet, port});
+}
+
+void ConnectionManager::changeConnection()
+{
+    if (!m_busy && !m_devices.choosing()) {
+        m_target.clear();
+        m_devices.select({});
+    }
+}
+
 void ConnectionManager::updateDevices()
 {
     if (!m_busy) {
@@ -79,7 +99,7 @@ void ConnectionManager::acceptHost()
 }
 
 void ConnectionManager::start(const QString &interface, const QString &ip, const QString &user,
-                              const QString &password, bool desktop)
+                              const QString &password, bool desktop, bool startWayVnc)
 {
     if (m_busy)
         return;
@@ -116,7 +136,7 @@ void ConnectionManager::start(const QString &interface, const QString &ip, const
     m_display.clear();
     set(NetworkInitializing, tr("Conectando por %1…").arg(interface));
     const Endpoint endpoint{interface, source, host, user, 22, {}};
-    m_worker = std::jthread([this, endpoint, desktop, secret = password.toUtf8()](std::stop_token stop) mutable {
+    m_worker = std::jthread([this, endpoint, desktop, startWayVnc, secret = password.toUtf8()](std::stop_token stop) mutable {
         try {
             SSHManager ssh(stop);
             ssh.connectTo(endpoint, [&](const QString &hash) {
@@ -132,7 +152,12 @@ void ConnectionManager::start(const QString &interface, const QString &ip, const
             ssh.authenticate(secret);
             secret.fill(0);
             post(InspectingRemoteSystem, tr("SSH autenticado. Comprobando Wayland y WayVNC…"));
-            const auto info = ssh.inspect();
+            auto info = ssh.inspect();
+            if (desktop && startWayVnc && info.status == "no-listener") {
+                post(StartingSession, tr("Iniciando WayVNC temporal en la Raspberry Pi…"));
+                ssh.startWayVnc();
+                info = ssh.inspect();
+            }
             const auto message = tr("SSH verificado. %1\n%2").arg(info.system, info.description());
             if (!desktop || !info.ready()) {
                 finish(info.ready() ? TestComplete : SetupRequired, message);

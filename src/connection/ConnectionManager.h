@@ -28,8 +28,11 @@ public:
     QString target() const { return m_target; }
     bool busy() const { return m_busy; }
     DisplayBuffer *display() { return &m_display; }
+    Q_INVOKABLE void chooseUsb();
+    Q_INVOKABLE void chooseEthernet(const QString &port);
+    Q_INVOKABLE void changeConnection();
     Q_INVOKABLE void start(const QString &interface, const QString &ip, const QString &user,
-                           const QString &password, bool desktop);
+                           const QString &password, bool desktop, bool startWayVnc = false);
     Q_INVOKABLE void acceptHost();
     Q_INVOKABLE void cancel();
 signals:

@@ -38,7 +38,7 @@ Button {
             color: control.ink
             font.pixelSize: theme.body
             font.weight: control.primary || control.selected ? Font.DemiBold : Font.Medium
-            Layout.fillWidth: control.nav
+            Layout.fillWidth: control.nav || control.trailing
             elide: Text.ElideRight
         }
     }

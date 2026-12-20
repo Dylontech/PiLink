@@ -104,6 +104,13 @@ ApplicationWindow {
             RowLayout {
                 visible: !root.full
                 Label { text: root.titles[root.section]; font.pixelSize: theme.title; font.bold: true; Layout.fillWidth: true }
+                ActionButton {
+                    objectName: "changeConnection"
+                    visible: root.section === 0 && !Devices.choosing
+                    enabled: !Session.busy
+                    text: qsTr("Cambiar conexión"); symbol: "devices"
+                    onClicked: Session.changeConnection()
+                }
                 ActionButton { text: qsTr("Actualizar"); symbol: "refresh"; visible: root.section !== 2 && root.section !== 1; onClicked: Devices.refresh() }
             }
             StackLayout {
@@ -119,7 +126,9 @@ ApplicationWindow {
                         Label { text: qsTr("Detección de red"); font.bold: true; font.pixelSize: 18 }
                         Label {
                             Layout.fillWidth: true; wrapMode: Text.Wrap
-                            text: Devices.error || (Devices.ethernet ? qsTr("Ethernet directo: %1").arg(Devices.ethernet)
+                            textFormat: Text.PlainText
+                            text: Devices.error || (Devices.choosing ? qsTr("Interfaces USB: %1 · Puertos Ethernet: %2").arg(Devices.usbCount).arg(Devices.ethernetPorts.join(", ") || qsTr("ninguno"))
+                                                    : Devices.ethernet ? qsTr("Ethernet directo: %1").arg(Devices.ethernet)
                                                                     : qsTr("Interfaces Ethernet USB: %1").arg(Devices.devices.length))
                         }
                         Repeater {
@@ -132,7 +141,8 @@ ApplicationWindow {
                         }
                         Label {
                             Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.4; color: theme.muted
-                            text: Devices.ethernet ? qsTr("Solo se muestran vecinos ya conocidos del puerto elegido. PiLink no configura la red ni sondea otras direcciones.")
+                            text: Devices.choosing ? qsTr("Elige USB o Ethernet en Dispositivos para consultar las direcciones de ese enlace.")
+                                  : Devices.ethernet ? qsTr("Solo se muestran vecinos ya conocidos del puerto elegido. PiLink no configura la red ni sondea otras direcciones.")
                                                    : qsTr("PiLink consulta udev y las direcciones locales. Si NetworkManager está disponible, también consulta la puerta de enlace. No modifica perfiles de red ni busca equipos fuera del enlace USB.")
                         }
                     }

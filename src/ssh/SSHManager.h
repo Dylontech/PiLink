@@ -1,4 +1,5 @@
 #pragma once
+#include <QDeadlineTimer>
 #include <QString>
 #include <functional>
 #include <libssh/libssh.h>
@@ -34,6 +35,8 @@ public:
     void connectTo(const Endpoint &endpoint, const std::function<bool(const QString &)> &trust);
     void authenticate(const QByteArray &password);
     Inspection inspect();
+    void startWayVnc();
+    bool keepDisplayAlive();
     Channel forward(unsigned port);
     ssh_session handle() const { return m_session; }
 private:
@@ -42,4 +45,6 @@ private:
     std::stop_token m_stop;
     ssh_session m_session = nullptr;
     int m_fd = -1;
+    Channel m_display{nullptr, ssh_channel_free};
+    QDeadlineTimer m_renew;
 };

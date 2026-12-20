@@ -3,3 +3,9 @@ inline constexpr char inspection[] = R"PiLink(bash --noprofile --norc <<'PILINK_
 @INSPECT_SCRIPT@
 PILINK_END
 )PiLink";
+
+// Preserve SSH stdin on fd 3: the here-document supplies the script on fd 0.
+inline constexpr char startDisplay[] = R"PiLink(bash --noprofile --norc -s -- --session 3<&0 <<'PILINK_END'
+@WAYVNC_SCRIPT@
+PILINK_END
+)PiLink";

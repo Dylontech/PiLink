@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=PiLink
+Comment=Remote Raspberry Pi desktop over SSH
+Comment[es]=Escritorio remoto de Raspberry Pi por SSH
+Exec=pilink
+Icon=pilink
+Terminal=false
+Categories=Network;RemoteAccess;
+StartupWMClass=PiLink

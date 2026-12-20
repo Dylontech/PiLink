@@ -1,4 +1,59 @@
-# Progreso · 15 de diciembre de 2026
+# Progreso · 19 de diciembre de 2026
+
+## 19 dic · Selector USB y Ethernet al iniciar
+
+- **Cambios:** el AppImage sin argumentos muestra las opciones USB y Ethernet antes del formulario. Si hay varios puertos Ethernet físicos no USB, permite elegir uno. Se conserva `--ethernet INTERFAZ` y se añade `--usb`. En Dispositivos → Cambiar conexión se puede volver al selector sin cerrar la aplicación cuando no hay sesión en curso.
+- **Aislamiento:** la pantalla de elección solo enumera hardware local. Al cambiar, el gestor descarta la detección pendiente y limpia la lista. El formulario borra la IP y la contraseña y desmarca el inicio temporal de WayVNC. No hay cambios automáticos de perfiles, rutas o credenciales.
+- **Pruebas locales:** compilación debug y Release para AppImage. CMake Tools: core, ui, startup y loopback aprobados. Se comprobaron cambios rápidos con una detección en curso, rechazo de loopback, clics en ambos modos a 860×620, cero, uno y varios puertos, borrado de secretos y escritura sin IP.
+- **Prueba física:** en Arch/Hyprland, con ambos cables conectados, el selector del AppImage mostró una interfaz USB y el puerto eno1. Se reactivó fuera de PiLink el perfil manual PiLink-directo de eno1, que no tenía dirección. Las rutas predeterminadas no cambiaron. Al abrir cada modo se comprobó su sugerencia: 10.12.194.1 por USB y la IPv6 local con ámbito por Ethernet. Ping y OpenSSH vinculados a cada puerto confirmaron respuesta y la misma clave ED25519 verificada, sin autenticar.
+- **Pendiente:** comprobar el escritorio con credenciales por USB y luego por Ethernet desde el selector en una misma ejecución. Si al reconectar el RJ45 no hay DHCP, puede ser necesario volver a seleccionar PiLink-directo en NetworkManager.
+
+## 19 dic · Detección USB física confirmada en la Pi 4B
+
+- Tras invertir el cable (USB-A en el PC, USB-C en la Pi), Arch identificó Raspberry Pi USB Gadget 2e8a:0013 con cdc_ether. Hubo dos esperas agotadas al leer el descriptor antes de la enumeración correcta. NetworkManager obtuvo 10.12.194.6/28 en enp7s0f4u1 y dio prioridad a la ruta predeterminada de la Pi sobre la de Wi-Fi. PiLink no modificó las rutas.
+- El AppImage en Wayland detectó una interfaz USB y propuso 10.12.194.1. La Pi contestó 3/3 pings por esa interfaz. La primera consulta de clave no devolvió resultado; OpenSSH vinculado al USB verificó después la misma clave ED25519 conocida por Ethernet, sin enviar credenciales.
+- Pendiente: autenticación y escritorio por USB, estabilidad de alimentación y prueba sin Ethernet ni Wi-Fi. Esta prueba no confirma el funcionamiento del visor por USB ni la conectividad a Internet.
+
+## 19 dic · Diagnóstico físico de USB Gadget tras la instalación
+
+- **Pi 4B por SSH sobre Ethernet:** `rpi-usb-gadget` 1.0.6 instalado, overlay dwc2 en modo periférico, módulo g_ether cargado y servicio ICS activo. El controlador fe980000.usb indicó `not attached`; usb0 tenía 10.12.194.1/28 pero sin enlace (carrier 0). `vcgencmd get_throttled` devolvió 0x0.
+- **PC Arch:** no apareció la Pi en lsusb ni una interfaz de red USB en sysfs o NetworkManager. El módulo cdc_ether está disponible. Concuerda con las cero interfaces del AppImage en modo USB. No se estableció un enlace de datos; la IP configurada en la Pi no prueba que haya conexión.
+- **Siguiente paso:** comprobar el cable de datos y el puerto USB del PC, sin cortar la alimentación de la Pi en marcha. Repetir la comprobación de enumeración, DHCP y SSH por USB. No se cambió la configuración de los equipos ni el ejecutable.
+
+## 19 dic · Formulario de conexión sin IP local
+
+- **Diagnóstico y corrección:** el cable tenía enlace, pero DHCP agotó la espera y el PC se quedó sin IP. El formulario desactivaba todos los campos. Ahora se puede escribir mientras llega la IP; solo se habilitan las acciones de conexión con enlace, dirección local y datos completos. Actualizar los vecinos del mismo puerto conserva la IP editada y la contraseña. Cambiar de puerto o perder el enlace físico borra la contraseña y desmarca el inicio de WayVNC.
+- **Pruebas locales:** la prueba de interfaz reprodujo el bloqueo antes del arreglo y comprobó después la escritura en los tres campos, la recuperación de la IP y la pérdida de enlace. Compilación debug y 4/4 grupos aprobados. AppImage reconstruido en Release; suma SHA-256 y arranque sin pantalla verificados.
+- **Prueba física:** con autorización se guardó y activó en el PC el perfil manual `PiLink-directo` en `eno1`, con IPv4 e IPv6 de enlace local, sin autoconexión ni ruta por defecto. La Pi respondió por IPv6 y la huella ED25519 coincidió con la de su consola. El AppImage en Wayland detectó el puerto y sugirió la dirección de la Pi.
+- **Pendiente:** no se encontró un volcado que explique el cierre anterior. No se repitió la autenticación con el paquete corregido. Verificar la reconexión al escritorio tras reiniciar y volver a seleccionar el perfil manual.
+
+## 19 dic · AppImage x86_64
+
+- CMakeLists.txt y packaging/appimage/: objetivo appimage con Release aislada, lanzador, entrada de escritorio, icono PNG/SVG, módulos QML Basic, plugins Wayland/XCB y dependencias de Qt, LibSSH y LibVNCClient. Herramientas oficiales verificadas mediante SHA-256 en .deps/appimage, sin instalación de sistema. Paquete y suma en build/. Instrucciones en README.
+- Verificación local: CMake Tools + Ninja, cuatro grupos de pruebas debug aprobados. Validación de escritorio, SHA-256, arranque del paquete extraído en offscreen y montaje FUSE en Arch/Hyprland con Wayland en modo USB (0 interfaces) y Ethernet (eno1 detectada, sin IP en ese momento). Se corrigió el icono de miniatura a PNG. No se inició otra sesión remota desde el AppImage.
+- Límites: solo probado en el PC Arch x86_64. Pendiente validar conexión con la Pi desde el paquete y probar otras distribuciones antes de publicar.
+
+## 19 dic · Escritorio sin HDMI por Ethernet
+
+- El usuario confirmó imagen con HDMI. Por SSH se comprobó Raspberry Pi 4 Model B Rev 1.5, Debian 13 aarch64, labwc 0.9.8. Con ambos conectores desconectados se observó NOOP-1 activo a 1920×1080 y sin listener tras quitar HDMI.
+- CMake, formulario, ConnectionManager, SSHManager, SSHTunnelManager y remote/scripts/start-wayvnc.sh: inicio temporal opcional de WayVNC limitado a loopback con comprobación de PID, reinspección y cierre por EOF o por falta de renovación. Sin cambios de arranque de la placa. Pruebas locales de casilla, rechazo de puerto ocupado y cierre del hijo en CoreTest y UiTest.
+- Prueba física con el ejecutable debug: negociación RFB 3.8 con WayVNC por SSH sin HDMI y tráfico mantenido más de 30 s. No se confirmó visualmente el control sin HDMI ni el arranque en frío. La prueba física de USB sigue pendiente.
+
+## 19 dic · Verificación por consola de la Pi
+
+- El usuario comprobó la clave pública ED25519 en la consola de la Raspberry. Su huella SHA-256 coincide exactamente con la observada desde el PC antes y después de reactivar el perfil temporal de eno1. Confirmó sesión Wayland y presencia de wayvnc y wlr-randr.
+- La salida de wlr-randr aportada por el usuario confirma HDMI-A-1 activo en un televisor LG a 1360×768 y 60,015 Hz. No es una prueba sin HDMI. El fragmento de ss muestra solo parte del encabezado, sin confirmar un listener en 5900.
+- No había agente SSH ni claves predeterminadas disponibles en el PC. Se abrió PiLink para autenticación local por el usuario. Pendientes: verificar WayVNC en 127.0.0.1:5900 y validar el escritorio por el túnel. No se modificó la Pi.
+
+## 19 dic · Prueba por cable Ethernet directo (no sustituye la aceptación USB)
+
+- **Enlace físico:** eno1 negoció 1000 Mb/s; DHCP no obtuvo IPv4 y NetworkManager retiró las direcciones. Con autorización se activó fuera de PiLink el perfil en memoria `PiLink-prueba-local`, sin autoconexión ni ruta por defecto. El Wi-Fi conservó la ruta predeterminada. Se observó un vecino IPv6 de enlace local por ese cable.
+- **SSH real:** en TCP/22 respondió OpenSSH 10.0p2 de Debian 13. OpenSSH con comprobación estricta detuvo el primer contacto por clave desconocida. Una prueba temporal del detector y SSHManager contra ese vecino obtuvo la misma huella ED25519 y rechazó el alta, sin autenticar ni guardar la clave. La prueba física se retiró antes de repetir la suite local. La identidad, el modelo y el escritorio de la placa siguen sin confirmar.
+- **Cambios:** src/main.cpp, devices/, network/, connection/ y ssh/ bajo src/, panel, formulario, guía y diagnóstico QML. Opción `--ethernet INTERFAZ` exclusiva para un puerto físico, sugerencias pasivas por iproute2, IPv4 de la subred e IPv6 de enlace local con ámbito. USB por defecto sigue limitado a IPv4. Actualizados README, documentación y pruebas de núcleo, interfaz y transporte.
+- **Verificación local:** compilación debug con CMake Tools y Ninja; core, ui, startup y loopback aprobados (4/4). Corregida una espera agotada de la prueba de UI al simular el cambio de modo sin retirar antes la interfaz. OpenSSH temporal en ::1 comprobó alta, clave conocida y autenticación por agente. En Wayland se comprobó visualmente que PiLink seleccionó eno1 y completó la IPv6 real con su ámbito.
+- **Siguiente paso:** contrastar la huella por un medio independiente e iniciar sesión con el usuario de la Pi. Verificar la inspección y WayVNC en loopback, y repetir aparte la matriz USB. Sin DHCP se necesita que ambos extremos mantengan IP locales; si la caché está vacía, introducir la IP manualmente. Ver [preparación](HARDWARE_SETUP.md#ethernet-directo-sin-dhcp).
+
+## Registro del 15 de diciembre
 
 ## Fase 0 — validación parcial
 - Repositorio inicialmente solo con la especificación. Se inicializó Git (main), estructura, instrucciones, licencia, arquitectura y plan.

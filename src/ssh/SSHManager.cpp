@@ -48,6 +48,11 @@ SSHManager::SSHManager(std::stop_token stop) : m_stop(stop), m_session(ssh_new()
 
 SSHManager::~SSHManager()
 {
+    if (m_display) {
+        ssh_channel_send_eof(m_display.get());
+        ssh_blocking_flush(m_session, 150);
+        m_display.reset();
+    }
     ssh_disconnect(m_session);
     ssh_free(m_session);
     // SSH_OPTIONS_FD keeps ownership with the caller.
@@ -172,6 +177,44 @@ Inspection SSHManager::inspect()
     return Inspection::parse(output);
 }
 
+void SSHManager::startWayVnc()
+{
+    m_display.reset(ssh_channel_new(m_session));
+    const auto channel = m_display.get();
+    const auto error = QObject::tr("No se pudo iniciar WayVNC en la salida activa. Comprueba el puerto 5900 y la sesión Wayland.");
+    require(channel && retry([&]{ return ssh_channel_open_session(channel); }) == SSH_OK
+            && retry([&]{ return ssh_channel_request_exec(channel, startDisplay); }) == SSH_OK, error);
+    QDeadlineTimer deadline(12000);
+    QByteArray reply;
+    while (!reply.contains('\n')) {
+        require(!m_stop.stop_requested() && !deadline.hasExpired() && reply.size() < 64, error);
+        char buffer[64];
+        const int n = ssh_channel_read_nonblocking(channel, buffer, sizeof(buffer), 0);
+        if (n > 0)
+            reply.append(buffer, n);
+        else {
+            require((n == 0 || n == SSH_AGAIN) && !ssh_channel_is_eof(channel), error);
+            waitNetwork(80);
+        }
+    }
+    require(reply == "ready\n", error);
+    m_renew.setRemainingTime(5000);
+}
+
+bool SSHManager::keepDisplayAlive()
+{
+    if (!m_display)
+        return true;
+    if (ssh_channel_is_eof(m_display.get()) || ssh_channel_is_closed(m_display.get()))
+        return false;
+    if (!m_renew.hasExpired())
+        return true;
+    const int n = ssh_channel_write(m_display.get(), "\n", 1);
+    if (n == 1)
+        m_renew.setRemainingTime(5000);
+    return n == 1 || n == SSH_AGAIN || n == 0;
+}
+
 Channel SSHManager::forward(unsigned port)
 {
     Channel channel(ssh_channel_new(m_session), ssh_channel_free);
@@ -204,6 +247,6 @@ QString Inspection::description() const
     if (status == "no-session") return QObject::tr("No hay una sesión Wayland detectable para este usuario. Comprueba el inicio gráfico.");
     if (status == "no-output") return QObject::tr("No se pudo verificar una salida activa. Configura la resolución sin monitor.");
     if (status == "public") return QObject::tr("VNC está expuesto fuera del loopback. Limítalo a 127.0.0.1.");
-    if (status == "no-listener") return QObject::tr("Inicia WayVNC en 127.0.0.1:5900 dentro de tu sesión gráfica.");
+    if (status == "no-listener") return QObject::tr("Hay una salida activa. Marca «Iniciar WayVNC» y pulsa «Abrir escritorio» para compartirla sin monitor.");
     return QObject::tr("Inspección incompleta. Comprueba Bash y las herramientas del sistema remoto.");
 }

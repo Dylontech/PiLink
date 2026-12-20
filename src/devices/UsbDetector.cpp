@@ -32,17 +32,18 @@ QString UsbDetector::sourceFor(const QString &interface, const QString &target)
     return {};
 }
 
-Scan UsbDetector::scan(const QString &ethernet)
+Scan UsbDetector::scan(const LinkChoice &choice)
 {
     Scan result;
+    const bool direct = choice.mode == LinkChoice::Ethernet;
     std::unique_ptr<udev, decltype(&udev_unref)> context(udev_new(), udev_unref);
     if (!context || !QDir("/sys/class/net").exists() || QNetworkInterface::allInterfaces().isEmpty())
-        return {{}, QObject::tr("No se puede consultar la red del sistema. Revisa el acceso a sysfs y netlink.")};
+        return {{}, QObject::tr("No se puede consultar la red del sistema. Revisa el acceso a sysfs y netlink."), {}};
     std::unique_ptr<udev_enumerate, decltype(&udev_enumerate_unref)> list(
         udev_enumerate_new(context.get()), udev_enumerate_unref);
     if (!list || udev_enumerate_add_match_subsystem(list.get(), "net") < 0
         || udev_enumerate_scan_devices(list.get()) < 0)
-        return {{}, QObject::tr("No se pudieron enumerar las interfaces con udev.")};
+        return {{}, QObject::tr("No se pudieron enumerar las interfaces con udev."), {}};
     udev_list_entry *item;
     udev_list_entry_foreach(item, udev_enumerate_get_list_entry(list.get())) {
         std::unique_ptr<udev_device, decltype(&udev_device_unref)> dev(
@@ -51,12 +52,20 @@ Scan UsbDetector::scan(const QString &ethernet)
             continue;
         const QString name = QString::fromUtf8(udev_device_get_sysname(dev.get()));
         auto *usb = udev_device_get_parent_with_subsystem_devtype(dev.get(), "usb", "usb_device");
-        const bool direct = !ethernet.isEmpty();
-        if (direct ? (name != ethernet || !udev_device_get_parent(dev.get())) : !usb)
+        if (!udev_device_get_parent(dev.get()) || (direct && name != choice.port)
+            || (choice.mode == LinkChoice::Usb && !usb))
             continue;
         const auto nic = QNetworkInterface::interfaceFromName(name);
         if (nic.type() != QNetworkInterface::Ethernet)
             continue;
+        // The chooser only needs local hardware, not addresses or neighbor tables.
+        if (choice.mode == LinkChoice::Choose) {
+            if (usb)
+                ++result.usbCount;
+            else
+                result.ethernetPorts << name;
+            continue;
+        }
         const QString product = direct ? QObject::tr("Ethernet directo")
                                        : QString::fromUtf8(udev_device_get_sysattr_value(usb, "product")).simplified();
         const QString vendor = direct ? QString() : QString::fromUtf8(udev_device_get_sysattr_value(usb, "manufacturer"));
@@ -76,7 +85,8 @@ Scan UsbDetector::scan(const QString &ethernet)
             {"running", nic.flags().testFlag(QNetworkInterface::IsRunning)},
             {"locals", locals}, {"peers", candidates}};
     }
-    if (!ethernet.isEmpty() && result.devices.isEmpty())
-        result.error = QObject::tr("El puerto Ethernet físico %1 no está disponible.").arg(ethernet);
+    result.ethernetPorts.sort();
+    if (direct && result.devices.isEmpty())
+        result.error = QObject::tr("El puerto Ethernet físico %1 no está disponible.").arg(choice.port);
     return result;
 }

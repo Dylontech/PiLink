@@ -13,8 +13,9 @@ find_path(VNC_INCLUDE rfb/rfbclient.h REQUIRED)
 find_library(VNC_CLIENT vncclient REQUIRED)
 qt_standard_project_setup(REQUIRES 6.5)
 
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS remote/bootstrap/inspect.sh)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS remote/bootstrap/inspect.sh remote/scripts/start-wayvnc.sh)
 file(READ remote/bootstrap/inspect.sh INSPECT_SCRIPT)
+file(READ remote/scripts/start-wayvnc.sh WAYVNC_SCRIPT)
 configure_file(src/ssh/Inspect.h.in Inspect.h @ONLY)
 add_library(pilink_core STATIC
     src/ssh/SSHManager.cpp
@@ -39,9 +40,24 @@ file(GLOB_RECURSE UI_FILES CONFIGURE_DEPENDS qml/*.qml resources/icons/*.svg)
 qt_add_resources(pilink ui PREFIX "/" BASE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${UI_FILES})
 install(TARGETS pilink RUNTIME DESTINATION bin)
 
+# Keep the portable release isolated from the current developer preset and RPATH.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64")
+    set(portable_build "${CMAKE_CURRENT_BINARY_DIR}/appimage-release")
+    add_custom_target(appimage
+        COMMAND "${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_SOURCE_DIR}" -B "${portable_build}"
+            -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DCMAKE_SKIP_RPATH=ON
+            "-DCMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}" "-DVNC_INCLUDE=${VNC_INCLUDE}" "-DVNC_CLIENT=${VNC_CLIENT}"
+        COMMAND "${CMAKE_COMMAND}" --build "${portable_build}" --target pilink --parallel 4
+        COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/packaging/appimage/package.sh"
+            "${portable_build}/pilink" "${VNC_CLIENT}" "${PROJECT_VERSION}" "$<TARGET_FILE:Qt6::qmake>"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        USES_TERMINAL VERBATIM)
+endif()
+
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     add_executable(unit_tests tests/unit/CoreTest.cpp)
+    target_include_directories(unit_tests PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
     target_link_libraries(unit_tests PRIVATE pilink_core Qt6::Test)
     add_test(NAME core COMMAND unit_tests)
     add_executable(ui_tests tests/integration/UiTest.cpp)

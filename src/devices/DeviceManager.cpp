@@ -3,12 +3,18 @@
 #include <QSocketNotifier>
 #include <libudev.h>
 
-DeviceManager::DeviceManager(QString ethernet, QObject *parent)
-    : QObject(parent), m_ethernet(std::move(ethernet))
+DeviceManager::DeviceManager(LinkChoice choice, QObject *parent)
+    : QObject(parent), m_choice(std::move(choice))
 {
     connect(&m_watcher, &QFutureWatcher<Scan>::finished, this, [this] {
+        m_scanning = false;
+        if (m_obsolete) {
+            m_obsolete = false;
+            refresh();
+            return;
+        }
         const auto result = m_watcher.result();
-        if (!m_ready || result.devices != m_scan.devices || result.error != m_scan.error) {
+        if (!m_ready || result != m_scan) {
             m_ready = true;
             m_scan = result;
             emit changed();
@@ -40,10 +46,22 @@ DeviceManager::~DeviceManager()
         udev_unref(m_context);
 }
 
+void DeviceManager::select(LinkChoice choice)
+{
+    m_choice = std::move(choice);
+    m_scan = {};
+    m_ready = false;
+    // A pending scan belongs to the previous cable. Never publish its candidates.
+    m_obsolete = scanning();
+    emit changed();
+    refresh();
+}
+
 void DeviceManager::refresh()
 {
     if (scanning())
         return;
-    m_watcher.setFuture(QtConcurrent::run(UsbDetector::scan, m_ethernet));
+    m_scanning = true;
+    m_watcher.setFuture(QtConcurrent::run(UsbDetector::scan, m_choice));
     emit scanningChanged();
 }

@@ -2,11 +2,59 @@
 #include "connection/ConnectionManager.h"
 #include "input/InputManager.h"
 #include "ssh/SSHManager.h"
+#include "Inspect.h"
+#include <QLocalServer>
+#include <QProcess>
 #include <QtTest>
 
 class CoreTest : public QObject {
     Q_OBJECT
 private slots:
+    void temporaryDisplay() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QLocalServer socket;
+        QVERIFY(socket.listen(dir.filePath("wayland-0")));
+        // Exercise the actual heredoc and fd 3, with fixtures confined to this shell.
+        QString script = QString::fromUtf8(startDisplay);
+        script.replace("XDG_RUNTIME_DIR=/run/user/$UID", "XDG_RUNTIME_DIR=$PWD");
+        const QString fixtures = R"bash(
+wlr-randr() { printf 'NOOP-1\n  Enabled: yes\n'; }
+timeout() { shift; "$@"; }
+wayvnc() {
+    [[ $* == '--config=/dev/null 127.0.0.1 5900' ]] || exit 1
+    echo "$BASHPID" > started
+    exec sleep 10
+}
+ss() {
+    if [[ $1 == -H && $2 == -ltnp && -s started ]]; then
+        echo "LISTEN 0 10 127.0.0.1:5900 0.0.0.0:* users:((wayvnc,pid=$(cat started),fd=7))"
+    fi
+}
+export -f wlr-randr timeout wayvnc ss
+)bash";
+        QProcess helper;
+        helper.setWorkingDirectory(dir.path());
+        helper.start("bash", {"-c", fixtures + script});
+        QVERIFY2(helper.waitForReadyRead(3000), helper.readAllStandardError().constData());
+        QCOMPARE(helper.readLine(), QByteArray("ready\n"));
+        QCOMPARE(helper.write("\n"), 1);
+        QVERIFY(helper.waitForBytesWritten());
+        QVERIFY(!helper.waitForFinished(150));
+        helper.closeWriteChannel();
+        QVERIFY(helper.waitForFinished(2000));
+        QCOMPARE(helper.exitCode(), 0);
+        QFile pid(dir.filePath("started"));
+        QVERIFY(pid.open(QIODevice::ReadOnly));
+        const auto child = pid.readAll().trimmed().toLongLong();
+        QVERIFY(child > 0);
+        QVERIFY(!QFile::exists(QString("/proc/%1").arg(child)));
+
+        helper.start("bash", {"-c", fixtures + "ss() { echo 'LISTEN 0 10 0.0.0.0:5900 *:*'; }; export -f ss\n" + script});
+        QVERIFY(helper.waitForFinished(2000));
+        QVERIFY(helper.exitCode() != 0);
+        QVERIFY(helper.readAllStandardOutput().isEmpty());
+    }
     void inspect() {
         const auto ready = Inspection::parse("model=Pi 4\nos=Trixie\narch=aarch64\nstatus=ready\n");
         QVERIFY(ready.ready());
@@ -53,7 +101,34 @@ private slots:
         for (auto ip : {"fe80::1%eno1", "fe80::2", "fe80::2%wlan0", "fe80:1::2%eno1",
                         "ff02::1%eno1", "2001:db8::1%eno1", "::1", "169.254.1.1"})
             QVERIFY(!UsbDetector::isPeer(local, QHostAddress(ip)));
-        QVERIFY(UsbDetector::scan("lo").devices.isEmpty());
+        QVERIFY(UsbDetector::scan({LinkChoice::Ethernet, "lo"}).devices.isEmpty());
+    }
+    void connectionChoice() {
+        DeviceManager manager;
+        ConnectionManager session(manager);
+        QVERIFY(manager.choosing());
+        QTRY_VERIFY(manager.ready());
+        QVERIFY(manager.devices().isEmpty());
+        QVERIFY(!manager.ethernetPorts().contains("lo"));
+        session.chooseEthernet({});
+        QVERIFY(manager.choosing());
+        session.chooseUsb();
+        QVERIFY(!manager.choosing());
+        QVERIFY(manager.ethernet().isEmpty());
+        QVERIFY(manager.scanning());
+        // Switch before the USB result is delivered, then select an invalid port.
+        session.changeConnection();
+        session.chooseEthernet("lo");
+        session.chooseUsb();
+        QCOMPARE(manager.ethernet(), QString("lo"));
+        QTRY_VERIFY(manager.ready());
+        QVERIFY(manager.devices().isEmpty());
+        QVERIFY(!manager.error().isEmpty());
+        session.changeConnection();
+        QVERIFY(manager.choosing());
+        QVERIFY(manager.error().isEmpty());
+        QTRY_VERIFY(manager.ready());
+        QVERIFY(manager.devices().isEmpty());
     }
     void subnet() {
         QNetworkAddressEntry local;

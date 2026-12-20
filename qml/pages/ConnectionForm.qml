@@ -6,17 +6,35 @@ import "../components"
 
 Panel {
     id: form
-    readonly property var nic: Devices.devices[interfaces.currentIndex] || null
+    readonly property var nic: Devices.devices[Devices.ethernet ? 0 : interfaces.currentIndex] || null
+    property string previousInterface: ""
+    property bool hadLink: false
+    property bool editedHost: false
     readonly property bool usable: !!nic && nic.running && nic.locals.length > 0
     readonly property bool valid: usable && !!host.text && !!user.text && (agent.checked || !!password.text)
     function connectToPi(desktop) {
         if (!valid || Session.busy) return
-        Session.start(nic.name, host.text.trim(), user.text.trim(), agent.checked ? "" : password.text, desktop)
+        Session.start(nic.name, host.text.trim(), user.text.trim(), agent.checked ? "" : password.text, desktop, desktop && launch.checked)
         password.clear()
     }
     onNicChanged: {
-        host.text = nic && nic.peers.length && (!Devices.ethernet || nic.peers.length === 1) ? nic.peers[0] : ""
-        password.clear()
+        const name = nic ? nic.name : ""
+        const running = !!nic && nic.running
+        const changedPort = previousInterface !== name
+        if (changedPort || (hadLink && !running)) {
+            password.clear()
+            launch.checked = false
+        }
+        if (changedPort) {
+            editedHost = false
+            host.clear()
+        }
+        // A refresh of the same port must not redirect a pending login.
+        if (!editedHost && !password.text && !Session.busy && nic && nic.peers.length
+                && (!Devices.ethernet || nic.peers.length === 1))
+            host.text = nic.peers[0]
+        previousInterface = name
+        hadLink = running
     }
     ScrollView {
         anchors { fill: parent; margins: 22 }
@@ -47,7 +65,7 @@ Panel {
                 columns: 2
                 columnSpacing: 18; rowSpacing: 8
                 Layout.fillWidth: true
-                enabled: form.usable && !Session.busy
+                enabled: !Session.busy
                 component Field: TextField {
                     Layout.fillWidth: true; Layout.preferredWidth: 220
                     implicitHeight: 42
@@ -65,6 +83,7 @@ Panel {
                     Accessible.name: qsTr("Dirección IP remota")
                     inputMethodHints: Devices.ethernet ? Qt.ImhNoPredictiveText : Qt.ImhFormattedNumbersOnly
                     maximumLength: Devices.ethernet ? 64 : 15
+                    onTextEdited: form.editedHost = true
                 }
                 Field { id: user; objectName: "login"; placeholderText: qsTr("Tu usuario"); Accessible.name: qsTr("Usuario SSH"); maximumLength: 64 }
                 Label { text: qsTr("Contraseña"); Layout.topMargin: 8 }
@@ -81,12 +100,24 @@ Panel {
                     onToggled: password.clear()
                 }
             }
+            CheckBox {
+                id: launch; objectName: "launchWayVnc"
+                enabled: !Session.busy
+                text: qsTr("Iniciar WayVNC si está apagado (solo esta sesión)")
+            }
+            Label {
+                visible: launch.checked
+                Layout.fillWidth: true; wrapMode: Text.Wrap
+                color: theme.muted
+                text: qsTr("Solo para una Pi de uso personal. El escritorio se comparte por SSH, pero otros procesos de la Pi podrán acceder a 127.0.0.1:5900 sin contraseña VNC.")
+            }
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap; textFormat: Text.PlainText
                 color: theme.muted
-                text: !form.usable ? (Devices.ethernet ? qsTr("Comprueba el cable y activa una dirección de enlace local en el PC.")
-                                                       : qsTr("Espera a que el enlace USB reciba una IPv4.")) :
+                text: !form.nic || !form.nic.running ? qsTr("Sin enlace. Comprueba el cable. Puedes escribir los datos mientras se conecta.") :
+                      !form.usable ? (Devices.ethernet ? qsTr("El PC aún no tiene IP en %1. Para un cable directo activa un perfil de enlace local. Puedes escribir los datos mientras tanto.").arg(form.nic.name)
+                                                       : qsTr("Puedes escribir los datos mientras la interfaz USB recibe una IPv4.")) :
                       form.nic.peers.length ? qsTr("IP candidatas: %1. Comprueba el destino antes de conectar.").arg(form.nic.peers.join(", ")) :
                       Devices.ethernet ? qsTr("Escribe la IPv4 o IPv6 de enlace local (fe80::…) de la Pi, no la del PC.") :
                       qsTr("Indica la IP asignada por DHCP a la Pi, no la IP local.")
@@ -100,7 +131,7 @@ Panel {
                     onClicked: form.connectToPi(false)
                 }
                 ActionButton {
-                    symbol: "desktop"; text: qsTr("Abrir escritorio"); primary: true
+                    objectName: "openDesktop"; symbol: "desktop"; text: qsTr("Abrir escritorio"); primary: true
                     visible: !Session.busy
                     enabled: form.valid
                     onClicked: form.connectToPi(true)

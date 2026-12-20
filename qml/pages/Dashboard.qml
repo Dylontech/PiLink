@@ -11,8 +11,8 @@ ColumnLayout {
     Panel {
         visible: !Devices.devices.length
         Layout.fillWidth: true
-        Layout.preferredHeight: 264
-        Layout.minimumHeight: 222
+        Layout.preferredHeight: Devices.choosing ? 224 : 264
+        Layout.minimumHeight: Devices.choosing ? 140 : 222
         clip: true
         gradient: Gradient {
             orientation: Gradient.Horizontal
@@ -35,6 +35,7 @@ ColumnLayout {
             spacing: 13
             RowLayout {
                 spacing: 8
+                visible: !Devices.choosing || page.failed
                 Rectangle { implicitWidth: 8; implicitHeight: 8; radius: 4; color: page.failed ? theme.warning : theme.accent }
                 Label {
                     text: page.failed ? qsTr("DETECCIÓN NO DISPONIBLE") : Devices.ready ? qsTr("DETECCIÓN ACTIVA") : qsTr("BUSCANDO INTERFACES")
@@ -44,24 +45,37 @@ ColumnLayout {
             }
             Label {
                 Layout.fillWidth: true
-                text: page.failed ? qsTr("No se pudo consultar la red") : qsTr("Esperando tu Raspberry Pi")
+                text: page.failed ? qsTr("No se pudo consultar la red") : Devices.choosing ? qsTr("¿Cómo quieres conectarte?") : qsTr("Esperando tu Raspberry Pi")
                 font.pixelSize: page.width < 780 ? 21 : theme.title
                 font.weight: Font.DemiBold
                 wrapMode: Text.Wrap
             }
             Label {
                 Layout.fillWidth: true
-                text: page.failed ? Devices.error : qsTr("Conecta tu placa con un cable USB de datos. PiLink detectará la interfaz automáticamente.")
+                text: page.failed ? Devices.error
+                      : Devices.choosing ? qsTr("Elige el cable que usas con tu Raspberry Pi.")
+                      : Devices.ethernet ? qsTr("Buscando el puerto %1 del PC…").arg(Devices.ethernet)
+                      : qsTr("Conecta tu placa con un cable USB de datos. PiLink detectará la interfaz automáticamente.")
+                textFormat: Text.PlainText
                 color: theme.muted; lineHeight: 1.3; wrapMode: Text.Wrap
             }
             ActionButton {
+                visible: !Devices.choosing
                 Layout.topMargin: 7
                 text: qsTr("Guía de conexión"); primary: true; symbol: "arrow"; trailing: true
                 onClicked: root.section = 2
             }
         }
     }
+    ConnectionChoice {
+        visible: Devices.choosing
+        Layout.fillWidth: true
+        Layout.preferredHeight: 270
+        Layout.maximumHeight: 290
+    }
+    Item { visible: Devices.choosing; Layout.fillHeight: true; Layout.topMargin: -page.spacing }
     RowLayout {
+        visible: !Devices.choosing
         spacing: 10
         Label { text: Devices.ethernet ? qsTr("Ethernet directo") : qsTr("Interfaces USB"); font.pixelSize: 18; font.weight: Font.DemiBold }
         Rectangle {
@@ -75,14 +89,14 @@ ColumnLayout {
         Layout.topMargin: -10
         Layout.fillWidth: true
         Layout.fillHeight: true
-        visible: !Devices.devices.length
+        visible: !Devices.choosing && !Devices.devices.length
         ColumnLayout {
             anchors.centerIn: parent
             spacing: 10
             Rectangle {
                 Layout.alignment: Qt.AlignHCenter
                 implicitWidth: 56; implicitHeight: 56; radius: 28; color: theme.hover
-                Icon { anchors.centerIn: parent; glyph: page.failed ? "info" : "usb"; size: 26 }
+                Icon { anchors.centerIn: parent; glyph: page.failed ? "info" : Devices.ethernet ? "ethernet" : "usb"; size: 26 }
             }
             Label {
                 Layout.alignment: Qt.AlignHCenter
@@ -92,7 +106,8 @@ ColumnLayout {
             }
             Label {
                 Layout.alignment: Qt.AlignHCenter
-                text: page.failed ? qsTr("Comprueba los permisos y vuelve a intentar.") : qsTr("Las interfaces detectadas aparecerán aquí.")
+                text: page.failed && Devices.ethernet ? qsTr("Revisa el puerto o pulsa Cambiar conexión.")
+                      : page.failed ? qsTr("Comprueba los permisos y vuelve a intentar.") : qsTr("Las interfaces detectadas aparecerán aquí.")
                 color: theme.muted
             }
         }

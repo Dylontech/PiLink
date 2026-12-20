@@ -12,7 +12,13 @@ class Fixture : public QObject {
     Q_PROPERTY(bool ready READ ready CONSTANT)
     Q_PROPERTY(QString error READ error CONSTANT)
     Q_PROPERTY(QString ethernet MEMBER ethernet NOTIFY changed)
+    Q_PROPERTY(bool choosing MEMBER choosing NOTIFY changed)
+    Q_PROPERTY(QStringList ethernetPorts MEMBER ethernetPorts NOTIFY changed)
+    Q_PROPERTY(int usbCount READ usbCount CONSTANT)
 public:
+    bool choosing = true;
+    QStringList ethernetPorts;
+    int usbCount() const { return 0; }
     QString ethernet;
     QVariantList devices;
     bool ready() const { return true; }
@@ -31,6 +37,14 @@ private slots:
         Fixture fixture;
         DeviceManager devices;
         ConnectionManager session(devices);
+        connect(&devices, &DeviceManager::changed, &fixture, [&] {
+            if (fixture.choosing == devices.choosing() && fixture.ethernet == devices.ethernet())
+                return;
+            fixture.devices.clear();
+            fixture.choosing = devices.choosing();
+            fixture.ethernet = devices.ethernet();
+            emit fixture.changed();
+        });
         qmlRegisterType<FramebufferRenderer>("PiLink", 1, 0, "RemoteDisplay");
         qmlRegisterSingletonInstance("PiLink", 1, 0, "Session", &session);
         qmlRegisterSingletonInstance("PiLink", 1, 0, "Devices", &fixture);
@@ -44,7 +58,25 @@ private slots:
         auto *login = window->findChild<QQuickItem *>("login");
         auto *secret = window->findChild<QQuickItem *>("secret");
         auto *probe = window->findChild<QQuickItem *>("probe");
-        QVERIFY(address && login && secret && probe);
+        auto *desktop = window->findChild<QQuickItem *>("openDesktop");
+        auto *launch = window->findChild<QQuickItem *>("launchWayVnc");
+        auto *usb = window->findChild<QQuickItem *>("chooseUsb");
+        auto *ethernet = window->findChild<QQuickItem *>("chooseEthernet");
+        auto *ports = window->findChild<QQuickItem *>("ethernetPorts");
+        auto *change = window->findChild<QQuickItem *>("changeConnection");
+        QVERIFY(address && login && secret && probe && launch);
+        QVERIFY(usb && ethernet && ports && change);
+        window->resize(860, 620);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto click = [window](QQuickItem *item) {
+            QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(item->boundingRect().center()).toPoint());
+        };
+        QVERIFY(usb->isVisible() && ethernet->isVisible() && !change->isVisible());
+        QVERIFY(usb->isEnabled() && !ethernet->isEnabled());
+        click(usb);
+        QTRY_VERIFY(!devices.choosing() && devices.ethernet().isEmpty());
+        QVERIFY(!usb->isVisible() && change->isVisible());
+        QVERIFY(!launch->property("checked").toBool());
         QVERIFY(!address->isVisible());
         fixture.devices << QVariantMap{{"name","test-usb"}, {"running",true}, {"product","Test"},
                                       {"locals",QStringList{"10.12.194.2"}}, {"peers",QStringList{"10.12.194.1"}}};
@@ -59,18 +91,67 @@ private slots:
         QCOMPARE(session.state(), ConnectionManager::Error);
         QVERIFY(!session.busy());
         QVERIFY(secret->property("text").toString().isEmpty());
-        fixture.devices.clear();
-        fixture.ethernet = "eno1";
-        emit fixture.changed();
+        launch->setProperty("checked", true);
+        secret->setProperty("text", "pending-secret");
+        click(change);
+        QTRY_VERIFY(devices.choosing() && usb->isVisible());
         QTRY_VERIFY(!address->isVisible());
+        QVERIFY(secret->property("text").toString().isEmpty());
+        QVERIFY(address->property("text").toString().isEmpty());
+        QVERIFY(!launch->property("checked").toBool());
+        fixture.ethernetPorts = {"test-port", "eno1"};
+        emit fixture.changed();
+        QTRY_VERIFY(ports->isVisible() && ethernet->isEnabled());
+        ports->setProperty("currentIndex", 1);
+        click(ethernet);
+        QTRY_COMPARE(devices.ethernet(), QString("eno1"));
         fixture.devices << QVariantMap{{"name","eno1"}, {"running",true}, {"product","Ethernet directo"},
             {"locals",QStringList{"fe80::1%eno1"}}, {"peers",QStringList{"fe80::da3a:ddff:fe00:1234%eno1"}}};
         emit fixture.changed();
         QTRY_COMPARE_WITH_TIMEOUT(address->property("text").toString(), QString("fe80::da3a:ddff:fe00:1234%eno1"), 1000);
-        fixture.ethernet.clear();
-        fixture.devices.clear();
+        QVariantMap wired = fixture.devices.first().toMap();
+        wired["locals"] = QStringList{};
+        wired["peers"] = QStringList{};
+        fixture.devices[0] = wired;
         emit fixture.changed();
+        QVERIFY(address->isEnabled() && login->isEnabled() && secret->isEnabled());
+        QVERIFY(desktop);
+        // Type through Qt, not setProperty: a disabled field must fail this test.
+        for (auto *field : {address, login, secret}) {
+            field->forceActiveFocus();
+            QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+            QTest::keyClick(window, Qt::Key_1);
+            QCOMPARE(field->property("text").toString(), QString("1"));
+        }
+        QVERIFY(!probe->isEnabled() && !desktop->isEnabled());
+        address->setProperty("text", "fe80::2%eno1");
+        wired["locals"] = QStringList{"fe80::1%eno1"};
+        wired["peers"] = QStringList{"fe80::3%eno1"};
+        fixture.devices[0] = wired;
+        emit fixture.changed();
+        QTRY_VERIFY(probe->isEnabled() && desktop->isEnabled());
+        QCOMPARE(address->property("text").toString(), QString("fe80::2%eno1"));
+        QCOMPARE(login->property("text").toString(), QString("1"));
+        QCOMPARE(secret->property("text").toString(), QString("1"));
+        wired["running"] = false;
+        fixture.devices[0] = wired;
+        emit fixture.changed();
+        QVERIFY(secret->property("text").toString().isEmpty());
+        QVERIFY(address->isEnabled() && login->isEnabled() && secret->isEnabled());
+        QVERIFY(!probe->isEnabled() && !desktop->isEnabled());
+        click(change);
+        QTRY_VERIFY(devices.choosing());
         QTRY_VERIFY(!address->isVisible());
+        fixture.ethernetPorts = {"eno1"};
+        emit fixture.changed();
+        QTRY_VERIFY(!ports->isVisible() && ethernet->isEnabled());
+        click(ethernet);
+        QTRY_COMPARE(devices.ethernet(), QString("eno1"));
+        click(change);
+        QTRY_VERIFY(devices.choosing());
+        click(usb);
+        QTRY_VERIFY(!devices.choosing() && devices.ethernet().isEmpty());
+        QVERIFY(address->property("text").toString().isEmpty());
         for (int section : {2,3,0}) {
             window->setProperty("section",section);
             QTest::qWait(40);

@@ -23,11 +23,17 @@ int main(int argc, char **argv)
     QCommandLineParser options;
     options.addHelpOption();
     options.addOption({"smoke-test", "Comprueba el arranque y cierra la ventana."});
-    options.addOption({"ethernet", "Usa solo este puerto Ethernet físico en lugar de USB Gadget.", "interfaz"});
+    options.addOption({"usb", "Abre directamente el modo USB Gadget."});
+    options.addOption({"ethernet", "Abre directamente este puerto Ethernet físico.", "interfaz"});
     options.process(app);
-    if (options.isSet("ethernet") && options.value("ethernet").isEmpty())
+    if (options.isSet("ethernet") && (options.value("ethernet").isEmpty() || options.isSet("usb")))
         options.showHelp(1);
-    DeviceManager devices(options.value("ethernet"));
+    LinkChoice choice;
+    if (options.isSet("ethernet"))
+        choice = {LinkChoice::Ethernet, options.value("ethernet")};
+    else if (options.isSet("usb"))
+        choice.mode = LinkChoice::Usb;
+    DeviceManager devices(choice);
     ConnectionManager session(devices);
     qmlRegisterType<FramebufferRenderer>("PiLink", 1, 0, "RemoteDisplay");
     qmlRegisterSingletonInstance("PiLink", 1, 0, "Session", &session);
@@ -44,7 +50,11 @@ int main(int argc, char **argv)
             auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
             const auto snapshot = window->grabWindow();
             const auto path = qEnvironmentVariable("PILINK_SCREENSHOT");
-            qInfo() << app.platformName() << "Interfaces:" << devices.devices().size() << devices.error();
+            if (devices.choosing())
+                qInfo() << app.platformName() << "USB:" << devices.usbCount()
+                        << "Ethernet:" << devices.ethernetPorts() << devices.error();
+            else
+                qInfo() << app.platformName() << "Interfaces:" << devices.devices().size() << devices.error();
             app.exit(warnings || !devices.ready() || snapshot.isNull() || (!path.isEmpty() && !snapshot.save(path)));
         });
     }

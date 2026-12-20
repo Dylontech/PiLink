@@ -12,13 +12,14 @@ struct Socket {
     ~Socket() { close(fd); }
 };
 
-void relay(ssh_session ssh, ssh_channel channel, int fd, std::stop_token stop)
+void relay(SSHManager &manager, ssh_channel channel, int fd, std::stop_token stop)
 {
+    const auto ssh = manager.handle();
     QByteArray upstream, downstream;
     char data[65536];
     QDeadlineTimer grace(QDeadlineTimer::Forever);
     bool closed = false;
-    while (ssh_is_connected(ssh) && !ssh_channel_is_closed(channel)) {
+    while (ssh_is_connected(ssh) && !ssh_channel_is_closed(channel) && manager.keepDisplayAlive()) {
         if (stop.stop_requested() && grace.isForever())
             grace.setRemainingTime(300); // let RFB send key and button releases
         if (grace.hasExpired())
@@ -88,7 +89,7 @@ void SSHTunnelManager::run(SSHManager &ssh, unsigned port, std::stop_token stop,
         try { client(sockets[1]); }
         catch (...) { error = std::current_exception(); }
     });
-    relay(ssh.handle(), channel.get(), local.fd, stop);
+    relay(ssh, channel.get(), local.fd, stop);
     shutdown(local.fd, SHUT_RDWR);
     decoder.join();
     if (error)

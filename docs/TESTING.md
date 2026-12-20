@@ -4,12 +4,14 @@ En la raíz del proyecto usa las instrucciones del [README](../README.md), despu
 
 | Grupo | Cobertura | Límites |
 |---|---|---|
-| core | Subred /28, IP local, red, broadcast, destino ajeno, campos inválidos, interpretación de inspección, escalado, botones y keysyms | No ejercita un teclado físico |
-| ui | Inyección de una lista de interfaces solo en la vista, aparición y retirada del formulario, IP sugerida, rechazo de interfaz ficticia por el backend real, limpieza del secreto, navegación | No se inyecta éxito SSH ni se sustituye udev en producción |
-| startup | Carga de QML sin advertencias, fin del primer sondeo y captura offscreen en software | No sustituye Hyprland; para el host ejecutar `QT_QPA_PLATFORM=wayland ./build/debug/pilink --smoke-test` |
+| core | Subred /28, IP local, red, broadcast, destino ajeno, ámbito IPv6 de enlace local, rechazo de loopback como interfaz física, campos inválidos, interpretación de inspección, escalado, botones y keysyms | No ejercita un teclado físico |
+| ui | Selector USB y Ethernet con cero, uno y varios puertos, cambio de modo, lista de interfaces inyectada solo en la vista, sugerencias IPv4 e IPv6 con ámbito sin truncar, rechazo de interfaz ficticia por el backend real, limpieza del secreto, navegación | No se inyecta éxito SSH ni se sustituye udev en producción |
+| startup | Carga de QML sin advertencias, fin de la primera enumeración local del selector y captura offscreen en software | No sustituye Hyprland; para el host ejecutar `QT_QPA_PLATFORM=wayland ./build/debug/pilink --smoke-test` |
 | loopback | OpenSSH no privilegiado y ssh-agent temporales, claves desechables, rechazo y alta de huella, clave ya conocida y cambiada, autenticación con llave, rechazo del método contraseña, inspección real, túnel y LibVNCServer local con imagen roja, cambio 160×120 → 320×240, ñ, clic, liberación y cierre | No prueba contraseña válida ni un servidor que admita contraseñas, USB, labwc o WayVNC. Si faltan herramientas devuelve 77 (omitido) |
 
 El guion de loopback limita los servidores al equipo, crea sus claves en un directorio temporal privado y al salir detiene los procesos de prueba y borra solo ese directorio. No usa las claves personales ni edita la configuración de sshd. Para reproducir solo este caso: `ctest --preset debug -R loopback --output-on-failure`.
+
+Con IPv6 habilitado se verifica también la negociación, persistencia de clave temporal y autenticación por agente en ::1. Para probar aparte el cable RJ45, sigue la [guía de enlace local](HARDWARE_SETUP.md#ethernet-directo-sin-dhcp), ejecuta PiLink con `--ethernet INTERFAZ` y contrasta la dirección propuesta con `ip neigh show dev INTERFAZ`. Comprueba que la IPv6 del PC y una dirección con otra zona se rechacen, y que al cancelar la huella no se guarde la clave. No cuenta como prueba de USB Gadget.
 
 ## Matriz física pendiente
 
