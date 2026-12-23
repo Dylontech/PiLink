@@ -142,8 +142,8 @@ ApplicationWindow {
                         Label {
                             Layout.fillWidth: true; wrapMode: Text.Wrap; lineHeight: 1.4; color: theme.muted
                             text: Devices.choosing ? qsTr("Elige USB o Ethernet en Dispositivos para consultar las direcciones de ese enlace.")
-                                  : Devices.ethernet ? qsTr("Solo se muestran vecinos ya conocidos del puerto elegido. PiLink no configura la red ni sondea otras direcciones.")
-                                                   : qsTr("PiLink consulta udev y las direcciones locales. Si NetworkManager está disponible, también consulta la puerta de enlace. No modifica perfiles de red ni busca equipos fuera del enlace USB.")
+                                  : Devices.ethernet ? qsTr("PiLink consulta los vecinos del puerto elegido. Si no encuentra una IP, busca raspberrypi.local por mDNS y prueba un eco IPv6 solo en ese enlace.")
+                                                   : qsTr("PiLink consulta los vecinos USB y la puerta de enlace. Con un único adaptador Raspberry Pi USB Gadget puede buscar también por mDNS y eco IPv6 en ese cable.")
                         }
                     }
                 }

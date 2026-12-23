@@ -43,11 +43,19 @@ En **Dispositivos → Cambiar conexión** puedes volver al selector sin reinicia
 
 Solo se admite una sesión por vez. No incluye instalación automática, reconexión automática, terminal, SFTP, monitor, portapapeles ni operaciones de energía. La interfaz es en español con tema claro u oscuro. No se guardan contraseñas.
 
+### Detección automática de IP
+
+Elige el cable y espera unos segundos. PiLink rellena la IP si encuentra un candidato único. Si el mismo equipo tiene IPv4 e IPv6, prefiere IPv4. Si hay varias opciones, puedes elegir una en la lista o escribirla. La IP del PC se muestra aparte. Una sugerencia no confirma la identidad de la Pi.
+
+PiLink consulta los vecinos del cable y, por USB, la puerta de enlace. Si no encuentra una dirección, intenta localizar `raspberrypi.local` por mDNS IPv4 y luego pide un eco IPv6 en el enlace. Esta búsqueda activa solo se hace en el puerto Ethernet directo elegido o cuando el único adaptador USB es el Raspberry Pi USB Gadget oficial (`2e8a:0013`). No se buscan equipos por Wi-Fi. En USB, `10.12.194.1` es una sugerencia de reserva solo si pertenece a la subred del PC.
+
+Ambos extremos necesitan direcciones compatibles. Si la placa usa otro nombre, no responde o el PC no tiene IP, consulta el [diagnóstico](docs/TROUBLESHOOTING.md). PiLink no cambia la configuración de red.
+
 ### Prueba por Ethernet directo (RJ45)
 
 Alimenta la placa por separado y selecciona **Usar Ethernet**. No necesitas USB Gadget. El selector muestra los puertos Ethernet físicos no USB. El acceso directo `./build/debug/pilink --ethernet eno1` permite indicar explícitamente el puerto físico del PC.
 
-PiLink acepta IPv4 de esa subred o IPv6 de enlace local (`fe80::…`). Sugiere la dirección si hay un único candidato en la caché de vecinos de ese puerto (utilidad opcional `ip` de iproute2). Si está vacía, introduce la IP de la Pi manualmente. Para un cable sin DHCP consulta la [guía de enlace local](docs/HARDWARE_SETUP.md#ethernet-directo-sin-dhcp). SSH, la comprobación de huella y los requisitos del escritorio son los mismos que por USB.
+PiLink acepta IPv4 de esa subred o IPv6 de enlace local (`fe80::…`). Para un cable sin DHCP consulta la [guía de enlace local](docs/HARDWARE_SETUP.md#ethernet-directo-sin-dhcp). SSH, la comprobación de huella y los requisitos del escritorio son los mismos que por USB.
 
 [Arquitectura](docs/ARCHITECTURE.md) · [Seguridad](docs/SECURITY.md) · [Protocolo](docs/PROTOCOL.md) · [Pruebas](docs/TESTING.md) · [Problemas](docs/TROUBLESHOOTING.md) · [Plan](docs/ROADMAP.md)
 

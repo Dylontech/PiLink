@@ -27,12 +27,13 @@ add_library(pilink_core STATIC
     src/input/InputManager.cpp
     src/devices/DeviceManager.cpp
     src/devices/UsbDetector.cpp
+    src/network/LinkDiscovery.cpp
     src/network/NetworkManagerAdapter.cpp
 )
 target_include_directories(pilink_core PUBLIC src PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_include_directories(pilink_core SYSTEM PRIVATE ${VNC_INCLUDE})
 target_link_libraries(pilink_core PUBLIC Qt6::Quick Qt6::Network PkgConfig::SSH PRIVATE
-    Qt6::Concurrent Qt6::DBus PkgConfig::UDEV PkgConfig::XKB ${VNC_CLIENT})
+    Qt6::Concurrent Qt6::DBus PkgConfig::UDEV PkgConfig::XKB ${VNC_CLIENT} resolv)
 target_compile_options(pilink_core PRIVATE -Wall -Wextra -Wpedantic)
 qt_add_executable(pilink src/main.cpp)
 target_link_libraries(pilink PRIVATE pilink_core Qt6::QuickControls2 Qt6::Svg)

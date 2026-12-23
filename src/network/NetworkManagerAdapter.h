@@ -1,6 +1,8 @@
 #pragma once
-#include <QStringList>
+#include <QMap>
+#include <QString>
 namespace NetworkManagerAdapter {
-QStringList peers(const QString &interface);
-QStringList linkNeighbors(const QString &interface);
+QString gateway(const QString &interface);
+QMap<QString, QString> usbNeighbors(const QString &interface);
+QMap<QString, QString> linkNeighbors(const QString &interface);
 }

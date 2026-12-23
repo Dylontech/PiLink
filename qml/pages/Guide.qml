@@ -21,7 +21,7 @@ ScrollView {
                     ? [qsTr("Ethernet"), qsTr("Usa un cable RJ45 directo entre el PC y la Pi. Alimenta la placa por separado. Elige el puerto del PC en Dispositivos. Sin DHCP, configura un perfil de enlace local.")]
                     : Devices.ethernet
                     ? [qsTr("Comprueba el enlace local"), qsTr("Sin router ni DHCP, ambos extremos necesitan una IP de enlace local. Si no hay sugerencia, escribe la IPv6 de la Pi que empieza por fe80::. PiLink añade el puerto seleccionado.")]
-                    : [qsTr("Conecta el cable de datos"), qsTr("En la Pi 4B utiliza el puerto USB-C con alimentación suficiente. Espera a que Ethernet USB reciba una IPv4. PiLink no cambia las rutas ni comparte Internet.")],
+                    : [qsTr("Conecta el cable de datos"), qsTr("En la Pi 4B utiliza el puerto USB-C con alimentación suficiente. PiLink busca la IP en el cable. Con Raspberry Pi USB Gadget también admite IPv6 local sin DHCP.")],
                 [qsTr("Verifica la identidad"), qsTr("Elige la interfaz y la IP de la Pi. Compara la huella SSH con una obtenida por un medio de confianza antes de aceptarla. Puedes probar SSH sin abrir el escritorio.")],
                 [qsTr("Prepara el escritorio"), qsTr("Necesitas una sesión Wayland de tu usuario con una salida activa, wlr-randr y WayVNC escuchando solo en 127.0.0.1:5900. Consulta HARDWARE_SETUP.md para la configuración sin monitor.")]
             ]

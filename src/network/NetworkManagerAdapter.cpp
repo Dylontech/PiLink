@@ -19,7 +19,9 @@ QDBusMessage call(const QString &path, const QString &api, const QString &method
     return QDBusConnection::systemBus().call(msg, QDBus::Block, 500);
 }
 
-QString gateway(const QString &interface)
+}
+
+QString NetworkManagerAdapter::gateway(const QString &interface)
 {
     QDBusReply<QDBusObjectPath> device = call("/org/freedesktop/NetworkManager", service,
                                              "GetDeviceByIpIface", {interface});
@@ -34,24 +36,22 @@ QString gateway(const QString &interface)
     QDBusReply<QDBusVariant> ip = call(path, properties, "Get", {service + ".IP4Config", "Gateway"});
     return ip.value().variant().toString();
 }
-}
 
-QStringList NetworkManagerAdapter::peers(const QString &interface)
+QMap<QString, QString> NetworkManagerAdapter::usbNeighbors(const QString &interface)
 {
-    QStringList ips{gateway(interface), "10.12.194.1"};
+    QMap<QString, QString> ips;
     QFile arp("/proc/net/arp");
     if (arp.open(QIODevice::ReadOnly)) {
         for (auto line : arp.readAll().split('\n')) {
             const auto parts = line.simplified().split(' ');
             if (parts.size() == 6 && parts[5] == interface.toUtf8() && parts[2] == "0x2")
-                ips << QString::fromLatin1(parts[0]);
+                ips.insert(QString::fromLatin1(parts[0]), QString::fromLatin1(parts[3]));
         }
     }
-    ips.removeDuplicates();
     return ips;
 }
 
-QStringList NetworkManagerAdapter::linkNeighbors(const QString &interface)
+QMap<QString, QString> NetworkManagerAdapter::linkNeighbors(const QString &interface)
 {
     // Read the kernel cache only; never send probes or assume the gateway is the Pi.
     QProcess ip;
@@ -61,17 +61,18 @@ QStringList NetworkManagerAdapter::linkNeighbors(const QString &interface)
         ip.waitForFinished();
         return {};
     }
-    QStringList peers;
+    QMap<QString, QString> peers;
     const auto entries = QJsonDocument::fromJson(ip.readAllStandardOutput()).array();
     for (const auto &entry : entries) {
         const auto row = entry.toObject();
-        if (row["lladdr"].toString().isEmpty() || row["state"].toArray().contains("FAILED"))
+        const auto state = row["state"].toArray();
+        if (row["lladdr"].toString().isEmpty() || state.contains("FAILED") || state.contains("INCOMPLETE"))
             continue;
         QHostAddress address(row["dst"].toString());
         if (address.protocol() == QHostAddress::IPv6Protocol && address.isLinkLocal())
             address.setScopeId(interface);
         if (!address.isNull())
-            peers << address.toString();
+            peers.insert(address.toString(), row["lladdr"].toString());
     }
     return peers;
 }

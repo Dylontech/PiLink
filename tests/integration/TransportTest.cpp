@@ -1,6 +1,9 @@
 #include "ssh/SSHManager.h"
+#include "network/LinkDiscovery.h"
 #include <QtTest>
+#include <QNetworkDatagram>
 #include <QNetworkInterface>
+#include <QUdpSocket>
 #include "ssh/SSHTunnelManager.h"
 #include "vnc/VNCClient.h"
 #include <rfb/rfb.h>
@@ -14,6 +17,31 @@ class TransportTest : public QObject {
     const Endpoint endpoint{"lo", "127.0.0.1", "127.0.0.1", qEnvironmentVariable("PILINK_TEST_USER"),
                             qEnvironmentVariableIntValue("PILINK_TEST_PORT") * 1u, dir + "/known"};
 private slots:
+    void mdnsLoopback() {
+        QUdpSocket listener, responder;
+        const QHostAddress group("224.0.0.251");
+        const QHostAddress peer("127.0.0.2");
+        if (!listener.bind(group, 5353, QUdpSocket::ShareAddress)
+            || !responder.bind(peer, 5353, QUdpSocket::ShareAddress))
+            QSKIP("mDNS port unavailable on loopback");
+        QVERIFY(setsockopt(listener.socketDescriptor(), SOL_SOCKET, SO_BINDTODEVICE, "lo", 3) == 0);
+        QVERIFY(listener.joinMulticastGroup(group, QNetworkInterface::interfaceFromName("lo")));
+
+        QStringList found;
+        std::jthread client([&] { found = LinkDiscovery::findPi("lo", QHostAddress::LocalHost); });
+        QVERIFY(listener.waitForReadyRead(1000));
+        const auto request = listener.receiveDatagram();
+        QCOMPARE(request.senderAddress(), QHostAddress(QHostAddress::LocalHost));
+        QCOMPARE(request.data().mid(2), QByteArray::fromHex(
+            "000000010000000000000b7261737062657272797069056c6f63616c0000010001"));
+        auto response = request.data();
+        response[2] = char(0x84);
+        response[7] = 1;
+        response += QByteArray::fromHex("c00c000100010000000a00047f000002");
+        QCOMPARE(responder.writeDatagram(response, request.senderAddress(), request.senderPort()), response.size());
+        client.join();
+        QCOMPARE(found, QStringList{peer.toString()});
+    }
     void ipv6Loopback() {
         if (!QNetworkInterface::allAddresses().contains(QHostAddress::LocalHostIPv6))
             QSKIP("IPv6 loopback disabled");

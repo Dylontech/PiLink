@@ -11,6 +11,8 @@ En la raíz del proyecto usa las instrucciones del [README](../README.md), despu
 
 El guion de loopback limita los servidores al equipo, crea sus claves en un directorio temporal privado y al salir detiene los procesos de prueba y borra solo ese directorio. No usa las claves personales ni edita la configuración de sshd. Para reproducir solo este caso: `ctest --preset debug -R loopback --output-on-failure`.
 
+Para la detección automática, core comprueba respuestas mDNS, exclusión de direcciones del PC, ámbitos y ambigüedad entre vecinos. UI verifica llegada tardía, selección de IP, IPv6 USB y aviso de transmisión. El caso `mdnsLoopback` intercambia la consulta y una respuesta por `lo` (se omite si no puede usar UDP/5353). No sustituye una prueba en cable. Con una Pi y la caché de vecinos inicialmente vacía, verifica que se sugiera su IP sin ejecutar ping de antemano. Contrasta con la consola de la Pi y comprueba que una IP editada no cambie al actualizar.
+
 Con IPv6 habilitado se verifica también la negociación, persistencia de clave temporal y autenticación por agente en ::1. Para probar aparte el cable RJ45, sigue la [guía de enlace local](HARDWARE_SETUP.md#ethernet-directo-sin-dhcp), ejecuta PiLink con `--ethernet INTERFAZ` y contrasta la dirección propuesta con `ip neigh show dev INTERFAZ`. Comprueba que la IPv6 del PC y una dirección con otra zona se rechacen, y que al cancelar la huella no se guarde la clave. No cuenta como prueba de USB Gadget.
 
 ## Matriz física pendiente

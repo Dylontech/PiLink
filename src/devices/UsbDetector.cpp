@@ -1,9 +1,13 @@
 #include "UsbDetector.h"
+#include "network/LinkDiscovery.h"
 #include "network/NetworkManagerAdapter.h"
 #include <QDir>
+#include <QFile>
 #include <QNetworkInterface>
+#include <algorithm>
 #include <libudev.h>
 #include <memory>
+#include <utility>
 
 bool UsbDetector::isPeer(const QNetworkAddressEntry &local, const QHostAddress &target)
 {
@@ -32,6 +36,77 @@ QString UsbDetector::sourceFor(const QString &interface, const QString &target)
     return {};
 }
 
+UsbDetector::Peers UsbDetector::selectPeers(const QList<QNetworkAddressEntry> &locals,
+                                           const QMap<QString, QString> &neighbors)
+{
+    Peers peers;
+    for (auto it = neighbors.cbegin(); it != neighbors.cend(); ++it) {
+        const auto &ip = it.key();
+        const QHostAddress address(ip);
+        if (std::ranges::any_of(locals, [&](const auto &entry) { return entry.ip() == address; }))
+            continue;
+        if (std::ranges::any_of(locals, [&](const auto &entry) { return isPeer(entry, address); }))
+            peers.addresses << ip;
+    }
+    if (peers.addresses.size() == 1) {
+        peers.suggestion = peers.addresses.first();
+    } else if (peers.addresses.size() == 2) {
+        // Dual-stack on one board is not a choice between two devices.
+        const auto &first = peers.addresses.first();
+        const auto &last = peers.addresses.last();
+        if (!neighbors.value(first).isEmpty() && neighbors.value(first) == neighbors.value(last)
+            && QHostAddress(first).protocol() != QHostAddress(last).protocol())
+            peers.suggestion = QHostAddress(first).protocol() == QHostAddress::IPv4Protocol ? first : last;
+    }
+    return peers;
+}
+
+namespace {
+bool hasTransmitErrors(const QString &interface)
+{
+    QFile errors("/sys/class/net/" + interface + "/statistics/tx_errors");
+    return errors.open(QIODevice::ReadOnly) && errors.readLine().trimmed().toULongLong() > 0;
+}
+
+UsbDetector::Peers discover(const QString &name, const QList<QNetworkAddressEntry> &locals,
+                            bool direct, bool allowMulticast)
+{
+    using UsbDetector::selectPeers;
+    QHostAddress ipv4, ipv6;
+    for (const auto &entry : locals) {
+        if (entry.ip().protocol() == QHostAddress::IPv4Protocol)
+            ipv4 = entry.ip();
+        else
+            ipv6 = entry.ip();
+    }
+    QMap<QString, QString> neighbors;
+    if (!direct && !ipv4.isNull())
+        neighbors = NetworkManagerAdapter::usbNeighbors(name);
+    if (direct || !ipv6.isNull())
+        neighbors.insert(NetworkManagerAdapter::linkNeighbors(name));
+    auto peers = selectPeers(locals, neighbors);
+    if (!direct && !ipv4.isNull() && peers.addresses.isEmpty())
+        peers = selectPeers(locals, {{NetworkManagerAdapter::gateway(name), {}}});
+
+    if (allowMulticast && peers.addresses.isEmpty()) {
+        QMap<QString, QString> replies;
+        if (!ipv4.isNull()) {
+            for (const auto &ip : LinkDiscovery::findPi(name, ipv4))
+                replies.insert(ip, {});
+            peers = selectPeers(locals, replies);
+        }
+        if (peers.addresses.isEmpty() && !ipv6.isNull()) {
+            for (const auto &ip : LinkDiscovery::echoNeighbors(name, ipv6))
+                replies.insert(ip, {});
+            peers = selectPeers(locals, replies);
+        }
+    }
+    if (!direct && peers.addresses.isEmpty())
+        peers = selectPeers(locals, {{"10.12.194.1", {}}});
+    return peers;
+}
+}
+
 Scan UsbDetector::scan(const LinkChoice &choice)
 {
     Scan result;
@@ -44,6 +119,13 @@ Scan UsbDetector::scan(const LinkChoice &choice)
     if (!list || udev_enumerate_add_match_subsystem(list.get(), "net") < 0
         || udev_enumerate_scan_devices(list.get()) < 0)
         return {{}, QObject::tr("No se pudieron enumerar las interfaces con udev."), {}};
+    struct Port {
+        QNetworkInterface nic;
+        QString product;
+        bool likelyPi;
+        bool gadget;
+    };
+    QList<Port> ports;
     udev_list_entry *item;
     udev_list_entry_foreach(item, udev_enumerate_get_list_entry(list.get())) {
         std::unique_ptr<udev_device, decltype(&udev_device_unref)> dev(
@@ -52,7 +134,7 @@ Scan UsbDetector::scan(const LinkChoice &choice)
             continue;
         const QString name = QString::fromUtf8(udev_device_get_sysname(dev.get()));
         auto *usb = udev_device_get_parent_with_subsystem_devtype(dev.get(), "usb", "usb_device");
-        if (!udev_device_get_parent(dev.get()) || (direct && name != choice.port)
+        if (!udev_device_get_parent(dev.get()) || (direct && (usb || name != choice.port))
             || (choice.mode == LinkChoice::Usb && !usb))
             continue;
         const auto nic = QNetworkInterface::interfaceFromName(name);
@@ -69,21 +151,33 @@ Scan UsbDetector::scan(const LinkChoice &choice)
         const QString product = direct ? QObject::tr("Ethernet directo")
                                        : QString::fromUtf8(udev_device_get_sysattr_value(usb, "product")).simplified();
         const QString vendor = direct ? QString() : QString::fromUtf8(udev_device_get_sysattr_value(usb, "manufacturer"));
-        QStringList locals, candidates;
-        const auto hints = direct ? NetworkManagerAdapter::linkNeighbors(name) : NetworkManagerAdapter::peers(name);
+        const bool gadget = usb && QByteArray(udev_device_get_sysattr_value(usb, "idVendor")) == "2e8a"
+            && QByteArray(udev_device_get_sysattr_value(usb, "idProduct")) == "0013";
+        const bool likelyPi = gadget || (product + vendor).contains("raspberry", Qt::CaseInsensitive);
+        ports << Port{nic, product.left(64), likelyPi, gadget};
+    }
+    for (const auto &port : std::as_const(ports)) {
+        const auto &nic = port.nic;
+        const bool allowIpv6 = direct || port.gadget;
+        QList<QNetworkAddressEntry> entries;
+        QStringList locals;
         for (const auto &entry : nic.addressEntries()) {
-            if (entry.ip().protocol() != QHostAddress::IPv4Protocol && !(direct && entry.ip().isLinkLocal()))
+            if (entry.ip().protocol() != QHostAddress::IPv4Protocol && !(allowIpv6 && entry.ip().isLinkLocal()))
                 continue;
             locals << entry.ip().toString();
-            for (const auto &hint : hints)
-                if (isPeer(entry, QHostAddress(hint)))
-                    candidates << hint;
+            entries << entry;
         }
-        candidates.removeDuplicates();
-        result.devices << QVariantMap{{"name", name}, {"product", product.left(64)},
-            {"likelyPi", (product + vendor).contains("raspberry", Qt::CaseInsensitive)},
-            {"running", nic.flags().testFlag(QNetworkInterface::IsRunning)},
-            {"locals", locals}, {"peers", candidates}};
+        const bool running = nic.flags().testFlag(QNetworkInterface::IsRunning);
+        // USB mode enumerates all adapters. Never query an unrelated or unselected USB network.
+        const bool allowMulticast = direct || (ports.size() == 1 && port.gadget);
+        Peers peers;
+        if (running && !entries.isEmpty())
+            peers = discover(nic.name(), entries, direct, allowMulticast);
+        const bool txErrors = running && peers.addresses.isEmpty() && hasTransmitErrors(nic.name());
+        result.devices << QVariantMap{{"name", nic.name()}, {"product", port.product},
+            {"likelyPi", port.likelyPi}, {"running", running}, {"allowIpv6", allowIpv6},
+            {"txErrors", txErrors},
+            {"locals", locals}, {"peers", peers.addresses}, {"suggestion", peers.suggestion}};
     }
     result.ethernetPorts.sort();
     if (direct && result.devices.isEmpty())

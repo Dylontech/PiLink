@@ -1,3 +1,34 @@
+# 23 dic · Detección física por Ethernet tras el reinicio
+
+- En Linux Zen 7.3.9, eno1 negoció 1 Gbps sin errores, pero no tenía IP porque el perfil manual PiLink-directo estaba inactivo. Con autorización se activó ese perfil existente, sin habilitar autoconexión ni rutas predeterminadas por eno1.
+- El AppImage en modo Ethernet completó automáticamente la IPv6 de enlace local de la Pi con ámbito antes del ping. Ya había un vecino en caché; esta prueba no valida el descubrimiento con caché vacía. Respondieron 3/3 ecos y OpenSSH verificó la clave ED25519 conocida, sin enviar credenciales. No se probó el escritorio.
+- Si se pierde el enlace, volver a seleccionar PiLink-directo en NetworkManager. El fallo de transmisión USB sigue pendiente de diagnóstico desde la placa.
+
+# 23 dic · Comparación del kernel del PC
+
+- El 19 dic con Linux Zen 7.3.7, el mismo puerto USB obtuvo 10.12.194.6 por DHCP en unos tres segundos, sin avisos de bloqueo TX de cdc_ether en ese arranque. Pacman actualizó Zen a 7.3.9 el 22 dic a las 22:06. En dos arranques del 23 con Zen 7.3.9 se repitieron los bloqueos TX y falló DHCP. El reinicio de las 17:16 no cambió la versión del kernel.
+- Es una correlación, no una causa confirmada. Solo se leyeron registros y archivos de arranque. Siguiente prueba: comparar en el mismo puerto y con el mismo cable usando Linux LTS 6.18.70, ya instalado, sin desinstalar Zen. No se reinició ni se cambió el arranque.
+
+# 23 dic · Revisión física tras cambiar el cable USB
+
+- Arch registró la desconexión y una nueva enumeración a 480 Mb/s del Gadget 2e8a:0013 en el mismo puerto. La suspensión automática estaba desactivada. Volvieron los tiempos de espera de transmisión de cdc_ether y NetworkManager no obtuvo concesión DHCP.
+- Con autorización se probó un perfil en memoria solo en ese USB, sin ruta predeterminada, con 10.12.194.6/28 e IPv6 local. Apareció 10.12.194.1 en estado PROBE, sin responder al ping. Solo el PC contestó al eco IPv6. RX pasó de 208 a 217 paquetes, TX permaneció en 3 y los errores TX pasaron de 151 a 181. Se retiró el perfil de prueba. No se autenticó ni modificó la Pi.
+- El fallo se reproduce fuera de PiLink y sin depender de DHCP. Coincide con un [bloqueo de recepción de USB Gadget descrito en el proyecto](https://github.com/raspberrypi/rpi-usb-gadget/pull/31), no confirmado en esta placa. Siguiente paso: contrastar registros de dwc2, recepción de usb0 y alimentación desde la Pi por consola o Ethernet.
+
+# 23 dic · Detección automática de IP por cable
+
+- **Cambios:** UsbDetector y NetworkManagerAdapter filtran vecinos por enlace y agrupan IPv4 e IPv6 de una misma MAC. LinkDiscovery añade mDNS IPv4 y eco IPv6 en segundo plano si faltan candidatos. Solo se emiten por Ethernet directo elegido o por el Gadget oficial `2e8a:0013` cuando es la única interfaz Ethernet USB. El Gadget también admite IPv6 de enlace local con ámbito. El formulario separa la IP del PC, completa la sugerencia, permite elegir entre varias direcciones y avisa de errores TX sin cambiar una IP editada.
+- **Pruebas locales:** compilación debug y 4/4 grupos de CMake Tools aprobados (core, ui, startup y loopback). Filtrado, respuestas mDNS inválidas, doble pila, ambigüedad, llegada tardía de IP, IPv6 USB, selección y aviso de errores. Intercambio mDNS real con respuesta de prueba limitada a loopback. AppImage Release reconstruido; arranque y SHA-256 verificados.
+- **Prueba física parcial:** el PC reconoció Raspberry Pi USB Gadget en `enp7s0f4u1`. Solo hubo IPv6 local del PC durante un intento de DHCP, sin vecinos. No se recibieron ecos IPv6 por el cable. NetworkManager agotó DHCP y retiró las direcciones; el kernel registró tiempos de espera de transmisión en cdc_ether. El AppImage identificó el adaptador y mostró la advertencia de transmisión sin inventar una IP. Ethernet sin enlace. No se cambió la configuración ni se inició SSH.
+- **Siguiente paso:** comprobar alimentación, cable de datos y puerto USB. Con el enlace operativo, contrastar la IP sugerida con la consola de la Pi y probar también Ethernet directo sin vecinos previos. Aún no se verificó físicamente una respuesta de descubrimiento con esta versión.
+
+# 22 dic · AppImage recompilado
+
+- **Paquete:** compilación Release aislada desde el código actual y generación de `build/PiLink-0.1.0-x86_64.AppImage` con su SHA-256. La versión de producto sigue siendo 0.1.0.
+- **Verificación local:** el empaquetador validó las sumas de las herramientas, creó el paquete y completó el arranque smoke test (`--appimage-extract-and-run --smoke-test`); detectó eno1 en el entorno. `sha256sum -c` confirmó la suma del artefacto. `ctest --preset debug`: 4/4 grupos aprobados (core, ui, startup y loopback).
+- **Límites:** no se realizó una prueba física con la Raspberry Pi ni se cambió la versión del producto.
+- **Siguiente paso:** continuar las pruebas físicas pendientes de conexión y escritorio descritas en las entradas siguientes.
+
 # Progreso · 19 de diciembre de 2026
 
 ## 19 dic · Selector USB y Ethernet al iniciar

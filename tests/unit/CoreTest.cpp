@@ -1,6 +1,7 @@
 #include "devices/UsbDetector.h"
 #include "connection/ConnectionManager.h"
 #include "input/InputManager.h"
+#include "network/LinkDiscovery.h"
 #include "ssh/SSHManager.h"
 #include "Inspect.h"
 #include <QLocalServer>
@@ -92,6 +93,48 @@ export -f wlr-randr timeout wayvnc ss
         QCOMPARE(InputManager::keysym(control), 0xffe3u);
         QKeyEvent native(QEvent::KeyPress, Qt::Key_Dead_Acute, Qt::NoModifier, 8, 0xfe51, 0);
         QCOMPARE(InputManager::keysym(native), 0xfe51u);
+    }
+    void piAnswer() {
+        // Legacy unicast response with a compressed owner name.
+        const auto packet = QByteArray::fromHex(
+            "123484000001000100000000"
+            "0b7261737062657272797069056c6f63616c0000010001"
+            "c00c000100010000000a00040a0cc207");
+        const QHostAddress sender("10.12.194.7");
+        QVERIFY(LinkDiscovery::answersPiQuery(packet, 0x1234, sender));
+        QVERIFY(!LinkDiscovery::answersPiQuery(packet, 0x1235, sender));
+        QVERIFY(!LinkDiscovery::answersPiQuery(packet, 0x1234, QHostAddress("10.12.194.8")));
+        QVERIFY(!LinkDiscovery::answersPiQuery(packet.chopped(1), 0x1234, sender));
+        auto modified = packet;
+        modified.replace("raspberrypi", "anotherhost");
+        QVERIFY(!LinkDiscovery::answersPiQuery(modified, 0x1234, sender));
+        modified = packet;
+        modified[2] = 0;
+        QVERIFY(!LinkDiscovery::answersPiQuery(modified, 0x1234, sender));
+    }
+    void peerSelection() {
+        QNetworkAddressEntry v4, otherLocal, v6;
+        v4.setIp(QHostAddress("10.12.194.2"));
+        v4.setPrefixLength(28);
+        v4.setBroadcast(QHostAddress("10.12.194.15"));
+        otherLocal = v4;
+        otherLocal.setIp(QHostAddress("10.12.194.3"));
+        v6.setIp(QHostAddress("fe80::1%eno1"));
+        v6.setPrefixLength(64);
+        const QList<QNetworkAddressEntry> locals{v4, otherLocal, v6};
+        QMap<QString, QString> neighbors{{"10.12.194.2", "pc"}, {"10.12.194.3", "pc"},
+            {"192.168.1.1", "other"}, {"fe80::2%wlan0", "other"}, {"10.12.194.15", "broadcast"}};
+        QVERIFY(UsbDetector::selectPeers(locals, neighbors).addresses.isEmpty());
+        neighbors.insert("fe80::2%eno1", "board");
+        QCOMPARE(UsbDetector::selectPeers(locals, neighbors).suggestion, "fe80::2%eno1");
+        neighbors.insert("10.12.194.7", "board");
+        const auto dual = UsbDetector::selectPeers(locals, neighbors);
+        QCOMPARE(dual.addresses.size(), 2);
+        QCOMPARE(dual.suggestion, "10.12.194.7");
+        neighbors["10.12.194.7"] = "different";
+        QVERIFY(UsbDetector::selectPeers(locals, neighbors).suggestion.isEmpty());
+        neighbors.insert("10.12.194.8", "different");
+        QVERIFY(UsbDetector::selectPeers({v4}, neighbors).suggestion.isEmpty());
     }
     void linkLocal() {
         QNetworkAddressEntry local;

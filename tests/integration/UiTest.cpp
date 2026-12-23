@@ -55,6 +55,8 @@ private slots:
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
         auto *address = window->findChild<QQuickItem *>("address");
+        auto *candidates = window->findChild<QQuickItem *>("ipCandidates");
+        auto *status = window->findChild<QQuickItem *>("discoveryStatus");
         auto *login = window->findChild<QQuickItem *>("login");
         auto *secret = window->findChild<QQuickItem *>("secret");
         auto *probe = window->findChild<QQuickItem *>("probe");
@@ -64,7 +66,7 @@ private slots:
         auto *ethernet = window->findChild<QQuickItem *>("chooseEthernet");
         auto *ports = window->findChild<QQuickItem *>("ethernetPorts");
         auto *change = window->findChild<QQuickItem *>("changeConnection");
-        QVERIFY(address && login && secret && probe && launch);
+        QVERIFY(address && candidates && status && login && secret && probe && launch);
         QVERIFY(usb && ethernet && ports && change);
         window->resize(860, 620);
         QVERIFY(QTest::qWaitForWindowExposed(window));
@@ -79,10 +81,28 @@ private slots:
         QVERIFY(!launch->property("checked").toBool());
         QVERIFY(!address->isVisible());
         fixture.devices << QVariantMap{{"name","test-usb"}, {"running",true}, {"product","Test"},
-                                      {"locals",QStringList{"10.12.194.2"}}, {"peers",QStringList{"10.12.194.1"}}};
+                                      {"locals",QStringList{"10.12.194.2"}}, {"peers",QStringList{"10.12.194.1"}},
+                                      {"suggestion","10.12.194.1"}};
         emit fixture.changed();
         QTRY_VERIFY(address->isVisible());
         QTRY_COMPARE(address->property("text").toString(), QString("10.12.194.1"));
+        auto gadget = fixture.devices.first().toMap();
+        gadget["allowIpv6"] = true;
+        gadget["locals"] = QStringList{"fe80::1%test-usb"};
+        gadget["peers"] = QStringList{};
+        gadget["suggestion"] = "";
+        gadget["txErrors"] = true;
+        fixture.devices[0] = gadget;
+        emit fixture.changed();
+        QTRY_VERIFY(address->property("text").toString().isEmpty());
+        QVERIFY(status->property("text").toString().contains("errores de transmisión"));
+        const QString usbIp = "fe80::1234:5678:9abc:def0%test-usb";
+        gadget["txErrors"] = false;
+        gadget["peers"] = QStringList{usbIp};
+        gadget["suggestion"] = usbIp;
+        fixture.devices[0] = gadget;
+        emit fixture.changed();
+        QTRY_COMPARE(address->property("text").toString(), usbIp);
         QVERIFY(!probe->isEnabled());
         login->setProperty("text", "test");
         secret->setProperty("text", "test-only");
@@ -106,10 +126,25 @@ private slots:
         click(ethernet);
         QTRY_COMPARE(devices.ethernet(), QString("eno1"));
         fixture.devices << QVariantMap{{"name","eno1"}, {"running",true}, {"product","Ethernet directo"},
-            {"locals",QStringList{"fe80::1%eno1"}}, {"peers",QStringList{"fe80::da3a:ddff:fe00:1234%eno1"}}};
+            {"locals",QStringList{"fe80::1%eno1"}}, {"peers",QStringList{}}, {"suggestion",""}};
         emit fixture.changed();
-        QTRY_COMPARE_WITH_TIMEOUT(address->property("text").toString(), QString("fe80::da3a:ddff:fe00:1234%eno1"), 1000);
+        QVERIFY(address->property("text").toString().isEmpty());
         QVariantMap wired = fixture.devices.first().toMap();
+        const QString pi = "fe80::da3a:ddff:fe00:1234%eno1";
+        wired["peers"] = QStringList{pi};
+        wired["suggestion"] = pi;
+        fixture.devices[0] = wired;
+        emit fixture.changed();
+        QTRY_COMPARE_WITH_TIMEOUT(address->property("text").toString(), pi, 1000);
+        QVERIFY(!candidates->isVisible());
+        wired["peers"] = QStringList{"fe80::2%eno1", pi};
+        wired["suggestion"] = "";
+        fixture.devices[0] = wired;
+        emit fixture.changed();
+        QTRY_VERIFY(candidates->isVisible());
+        QVERIFY(address->property("text").toString().isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(candidates, "activated", Q_ARG(int, 1)));
+        QCOMPARE(address->property("text").toString(), pi);
         wired["locals"] = QStringList{};
         wired["peers"] = QStringList{};
         fixture.devices[0] = wired;
@@ -127,6 +162,7 @@ private slots:
         address->setProperty("text", "fe80::2%eno1");
         wired["locals"] = QStringList{"fe80::1%eno1"};
         wired["peers"] = QStringList{"fe80::3%eno1"};
+        wired["suggestion"] = "fe80::3%eno1";
         fixture.devices[0] = wired;
         emit fixture.changed();
         QTRY_VERIFY(probe->isEnabled() && desktop->isEnabled());
